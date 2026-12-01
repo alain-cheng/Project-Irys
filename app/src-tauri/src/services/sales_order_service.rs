@@ -37,7 +37,7 @@ fn sales_order_from_row(row: Row) -> anyhow::Result<SalesOrder> {
 pub async fn add_sales_order(
     pool: &Pool,
     audit: &AuditContext,
-    sales_order: NewSalesOrder,
+    mut sales_order: NewSalesOrder,
 ) -> anyhow::Result<SalesOrder> {
     let mut transaction = AuditTransaction::begin(
         pool,
@@ -47,50 +47,14 @@ pub async fn add_sales_order(
         None,
     )
     .await?;
-    let result = Box::pin(async {
-        let client = transaction.client();
+    let result = async {
+        sales_order.order_status_id =
+            super::sales_order_entry_service::open_status(transaction.client()).await?;
+        sales_order.user = audit.actor_user_id;
+        insert_sales_order(transaction.client(), sales_order).await
+    }
+    .await;
 
-
-    let row = client
-        .query(
-            r#"
-                INSERT INTO dbo.SalesOrders (
-                    CustomerId, OrderDate, Remarks, OrderStatusId, Total,
-                    Salesman, PONumber, TermCode, ShipperId, [User],
-                    EmployeeId, Notes
-                )
-                OUTPUT
-                    INSERTED.Id, INSERTED.CustomerId, INSERTED.OrderDate, INSERTED.Remarks, INSERTED.OrderStatusId,
-                    INSERTED.Total, INSERTED.Salesman, INSERTED.PONumber, INSERTED.TermCode, INSERTED.ShipperId,
-                    INSERTED.[User], INSERTED.EmployeeId, INSERTED.Notes
-                VALUES (
-                    @P1, @P2, @P3, @P4, @P5, @P6, @P7, @P8, @P9, @P10,
-                    @P11, @P12
-                );
-            "#,
-            &[
-                &sales_order.customer_id,
-                &sales_order.order_date,
-                &sales_order.remarks,
-                &sales_order.order_status_id,
-                &sales_order.total,
-                &sales_order.salesman,
-                &sales_order.po_number,
-                &sales_order.term_code,
-                &sales_order.shipper_id,
-                &sales_order.user,
-                &sales_order.employee_id,
-                &sales_order.notes,
-            ],
-        )
-        .await?
-        .into_row()
-        .await?
-        .context("SalesOrder inserted, but no record is returned")?;
-
-    sales_order_from_row(row)
-
-    }).await;
     transaction
         .finish(pool, result, |value| Some(value.id))
         .await
@@ -162,6 +126,12 @@ pub async fn update_sales_order(
     .await?;
     let result = Box::pin(async {
         let client = transaction.client();
+        let current = client.query("SELECT OrderStatusId FROM dbo.SalesOrders WHERE Id=@P1;", &[&id]).await?.into_row().await?;
+        if let Some(current) = current {
+            let status: i32 = current.try_get("OrderStatusId")?.context("Missing order status")?;
+            anyhow::ensure!(sales_order.order_status_id == status, "Status changes require the fulfillment and invoicing workflow, which is not available yet.");
+        }
+
 
 
     let row = client
@@ -242,4 +212,48 @@ pub async fn delete_sales_order_by_id(
     transaction
         .finish(pool, result, |deleted| deleted.then_some(id))
         .await
+}
+
+pub(super) async fn insert_sales_order(
+    client: &mut deadpool_tiberius::Client,
+    sales_order: crate::models::sales_order::NewSalesOrder,
+) -> anyhow::Result<SalesOrder> {
+    let row = client
+        .query(
+            r#"
+                INSERT INTO dbo.SalesOrders (
+                    CustomerId, OrderDate, Remarks, OrderStatusId, Total,
+                    Salesman, PONumber, TermCode, ShipperId, [User],
+                    EmployeeId, Notes
+                )
+                OUTPUT
+                    INSERTED.Id, INSERTED.CustomerId, INSERTED.OrderDate, INSERTED.Remarks, INSERTED.OrderStatusId,
+                    INSERTED.Total, INSERTED.Salesman, INSERTED.PONumber, INSERTED.TermCode, INSERTED.ShipperId,
+                    INSERTED.[User], INSERTED.EmployeeId, INSERTED.Notes
+                VALUES (
+                    @P1, @P2, @P3, @P4, @P5, @P6, @P7, @P8, @P9, @P10,
+                    @P11, @P12
+                );
+            "#,
+            &[
+                &sales_order.customer_id,
+                &sales_order.order_date,
+                &sales_order.remarks,
+                &sales_order.order_status_id,
+                &sales_order.total,
+                &sales_order.salesman,
+                &sales_order.po_number,
+                &sales_order.term_code,
+                &sales_order.shipper_id,
+                &sales_order.user,
+                &sales_order.employee_id,
+                &sales_order.notes,
+            ],
+        )
+        .await?
+        .into_row()
+        .await?
+        .context("SalesOrder inserted, but no record is returned")?;
+
+    sales_order_from_row(row)
 }

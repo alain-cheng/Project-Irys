@@ -1,0 +1,62 @@
+## Creating Sales Orders
+
+Use **New Sales Order** on the Sales Orders page. The standalone form selects an
+existing customer, accepts an order date and optional PO number/remarks/notes, and
+builds a searchable item list. Drafts stay in React memory until Save. A successful
+save opens the new order's details page; a rejected save retains the entered data.
+
+The first version uses each item's `SellingPrice` with no manual price overrides.
+Customer price levels and discount rules are deferred. Prices and line amounts are
+rounded half up to two decimal places using decimal arithmetic in Rust; the frontend
+preview uses integer arithmetic. Existing SQL price/amount columns remain `float`.
+The backend recalculates the total and rejects stale catalogue prices so the employee
+can refresh prices and review the total before retrying. Discounts start at zero/Net.
+
+`create_sales_order_with_details` requires both `sales_orders.create` and
+`so_details.create`. It saves the header, all lines, and their audit entries in one
+transaction using one correlation ID. It derives the creator from the backend session
+and resolves the OPEN status from the database. The request cannot override status,
+creator, totals, invoiced quantities, or discount fields.
+
+New orders always start OPEN, with open lines and zero invoiced quantities. Stock is
+informational: overorders are allowed, and creation does not reserve or deduct stock.
+A Sales Order can become POSTED once all its detail rows have `isClosed = 1` and
+an Invoice (an `Orders` record linked through `SalesOrderId`) has been created.
+The Sales Order becomes CLOSED only after shipment and full customer payment.
+Detail rows use the existing `isClosed` bit; they do not need a POSTED status.
+These transitions are deferred until fulfillment, invoicing, shipment, and payment
+workflows can enforce these conditions. The generic Sales Order update endpoint
+currently refuses status changes to prevent bypassing them.
+
+Units now have an explicit `AllowsFractional` flag. Seeded kilograms, grams, liters,
+milliliters, meters, square meters, and cubic meters allow three decimal places.
+Pieces, units, pairs, sets, containers, and unknown units require whole quantities;
+new units default to whole quantities. Quantity must be positive and at most
+1,000,000,000; each order supports 1–200 distinct items. Both UI and backend enforce
+the unit policy. SalesOrderDetails `Quantity` and `Invoiced` use `decimal(18,3)` storage
+and numeric JSON contracts. Inventory stock columns are still integers; fractional
+stock accounting will need to be addressed with the later fulfillment workflow.
+
+Fresh database setup uses the updated schema and seeds. To upgrade an existing
+development database **without dropping its data**, run this from `app`:
+
+```powershell
+sqlcmd -S localhost -E -C -b -i .\database\scripts\upgrade-sales-order-entry.sql
+```
+
+The upgrade is transactional and safe to rerun. It classifies measured units when
+adding the flag and preserves later unit-policy choices on subsequent runs. DbSchema's
+model and SQL export include the same fields. Older low-level CRUD commands remain
+available; the form uses the combined creation command for its all-or-nothing save.
+
+From `app/src-tauri`, run the opt-in database test with:
+
+```powershell
+cargo test --lib local_database_sales_order_entry_roundtrip -- --ignored
+```
+
+The test requires the upgrade and seeded roles, units, and statuses. It verifies
+fractional/whole quantity rules, stock overorders, prices, OPEN defaults, correlated
+audit records, and rollback when a child audit insert fails. A temporary trigger is
+scoped to its test actor/item and removed afterward. Test business records are removed;
+the dedicated `so_entry_test_*` user remains inactive with its audit history retained.

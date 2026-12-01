@@ -4,7 +4,30 @@ use deadpool_tiberius::Pool;
 use tauri::State;
 
 use crate::models::sales_order::{NewSalesOrder, SalesOrder, UpdateSalesOrder};
+use crate::models::sales_order_entry::CreateSalesOrder;
+use crate::services::sales_order_entry_service;
 use crate::services::sales_order_service;
+
+#[tauri::command]
+pub async fn create_sales_order_with_details(
+    pool: State<'_, Pool>,
+    session: State<'_, AuthSession>,
+    order: CreateSalesOrder,
+) -> Result<SalesOrder, String> {
+    let audit = auth_service::authorize(pool.inner(), session.inner(), "sales_orders.create", None)
+        .await
+        .map_err(|e| e.to_string())?;
+    let detail_audit =
+        auth_service::authorize(pool.inner(), session.inner(), "so_details.create", None)
+            .await
+            .map_err(|e| e.to_string())?;
+    if detail_audit.session_reference != audit.session_reference {
+        return Err("Your login session changed. Please try again.".into());
+    }
+    sales_order_entry_service::create(pool.inner(), &audit, order)
+        .await
+        .map_err(|e| e.to_string())
+}
 
 #[tauri::command]
 pub async fn add_sales_order(

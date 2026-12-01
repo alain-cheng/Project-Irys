@@ -1210,11 +1210,11 @@ PURCHASES.PYMNT_TYPE]]></comment>
 				<identity><![CDATA[IDENTITY ( 1 , 1 )]]></identity>
 			</column>
 			<column name="SalesOrderId" type="int" />
-			<column name="Quantity" type="int" mandatory="y" />
+			<column name="Quantity" type="decimal" length="18" decimal="3" mandatory="y" />
 			<column name="ItemCode" type="int" />
 			<column name="UnitPrice" type="float" mandatory="y" />
 			<column name="Amount" type="float" />
-			<column name="Invoiced" type="int" >
+			<column name="Invoiced" type="decimal" length="18" decimal="3" >
 				<defo><![CDATA[0]]></defo>
 			</column>
 			<column name="isClosed" type="bit" mandatory="y" >
@@ -1482,6 +1482,9 @@ UNIT.UNITCODE > Units.Id]]></comment>
 				<identity><![CDATA[IDENTITY ( 1 , 1 )]]></identity>
 			</column>
 			<column name="UnitName" type="varchar" length="25" mandatory="y" />
+			<column name="AllowsFractional" type="bit" mandatory="y" >
+				<defo><![CDATA[0]]></defo>
+			</column>
 			<index name="pk_Unit" unique="PRIMARY_KEY" >
 				<column name="UnitCode" />
 			</index>

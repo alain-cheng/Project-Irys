@@ -27,6 +27,8 @@ pub fn run() {
     })
     .invoke_handler(tauri::generate_handler![
         // register all commands here
+        commands::unit_commands::get_all_units,
+        commands::sales_order_commands::create_sales_order_with_details,
         commands::customer_commands::add_customer,
         commands::customer_commands::get_customer_by_id,
         commands::customer_commands::get_all_customers,

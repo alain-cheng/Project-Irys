@@ -16,14 +16,14 @@ fn sales_order_detail_from_row(row: Row) -> anyhow::Result<SalesOrderDetail> {
             .context("Unexpected NULL value for SalesOrderDetail Id")?,
         sales_order_id: row.try_get::<i32, _>("SalesOrderId")?,
         quantity: row
-            .try_get::<i32, _>("Quantity")?
+            .try_get::<f64, _>("Quantity")?
             .context("Unexpected NULL value for SalesOrderDetail Quantity")?,
         item_code: row.try_get::<i32, _>("ItemCode")?,
         unit_price: row
             .try_get::<f64, _>("UnitPrice")?
             .context("Unexpected NULL value for SalesOrderDetail UnitPrice")?,
         amount: row.try_get::<f64, _>("Amount")?,
-        invoiced: row.try_get::<i32, _>("Invoiced")?,
+        invoiced: row.try_get::<f64, _>("Invoiced")?,
         is_closed: row
             .try_get::<bool, _>("isClosed")?
             .context("Unexpected NULL value for SalesOrderDetail isClosed")?,
@@ -57,58 +57,8 @@ pub async fn add_sales_order_detail(
         None,
     )
     .await?;
-    let result = Box::pin(async {
-        let client = transaction.client();
+    let result = insert_sales_order_detail(transaction.client(), sales_order_detail).await;
 
-
-    let row = client
-        .query(
-            r#"
-                INSERT INTO dbo.SalesOrderDetails (
-                    SalesOrderId, Quantity, ItemCode, UnitPrice, Amount,
-                    Invoiced, isClosed, SDisc1, SDisc2, SDisc3,
-                    SDisc4, SDisc5, SDisc6, SDisc7, SDisc8,
-                    SDisc9, SDisc10, SDiscId
-                )
-                OUTPUT
-                    INSERTED.Id, INSERTED.SalesOrderId, INSERTED.Quantity, INSERTED.ItemCode, INSERTED.UnitPrice,
-                    INSERTED.Amount, INSERTED.Invoiced, INSERTED.isClosed, INSERTED.SDisc1, INSERTED.SDisc2,
-                    INSERTED.SDisc3, INSERTED.SDisc4, INSERTED.SDisc5, INSERTED.SDisc6, INSERTED.SDisc7,
-                    INSERTED.SDisc8, INSERTED.SDisc9, INSERTED.SDisc10, INSERTED.SDiscId
-                VALUES (
-                    @P1, @P2, @P3, @P4, @P5, @P6, @P7, @P8, @P9, @P10,
-                    @P11, @P12, @P13, @P14, @P15, @P16, @P17, @P18
-                );
-            "#,
-            &[
-                &sales_order_detail.sales_order_id,
-                &sales_order_detail.quantity,
-                &sales_order_detail.item_code,
-                &sales_order_detail.unit_price,
-                &sales_order_detail.amount,
-                &sales_order_detail.invoiced,
-                &sales_order_detail.is_closed,
-                &sales_order_detail.s_disc1,
-                &sales_order_detail.s_disc2,
-                &sales_order_detail.s_disc3,
-                &sales_order_detail.s_disc4,
-                &sales_order_detail.s_disc5,
-                &sales_order_detail.s_disc6,
-                &sales_order_detail.s_disc7,
-                &sales_order_detail.s_disc8,
-                &sales_order_detail.s_disc9,
-                &sales_order_detail.s_disc10,
-                &sales_order_detail.s_disc_id,
-            ],
-        )
-        .await?
-        .into_row()
-        .await?
-        .context("SalesOrderDetail inserted, but no record is returned")?;
-
-    sales_order_detail_from_row(row)
-
-    }).await;
     transaction
         .finish(pool, result, |value| Some(value.id))
         .await
@@ -127,8 +77,8 @@ pub async fn get_sales_order_detail_by_id(
         .query(
             r#"
                 SELECT
-                    Id, SalesOrderId, Quantity, ItemCode, UnitPrice,
-                    Amount, Invoiced, isClosed, SDisc1, SDisc2,
+                    Id, SalesOrderId, CAST(Quantity AS float) AS Quantity, ItemCode, UnitPrice,
+                    Amount, CAST(Invoiced AS float) AS Invoiced, isClosed, SDisc1, SDisc2,
                     SDisc3, SDisc4, SDisc5, SDisc6, SDisc7,
                     SDisc8, SDisc9, SDisc10, SDiscId
                 FROM dbo.SalesOrderDetails
@@ -156,8 +106,8 @@ pub async fn get_sales_order_details_by_sales_order_id(
         .query(
             r#"
                 SELECT
-                    Id, SalesOrderId, Quantity, ItemCode, UnitPrice,
-                    Amount, Invoiced, isClosed, SDisc1, SDisc2,
+                    Id, SalesOrderId, CAST(Quantity AS float) AS Quantity, ItemCode, UnitPrice,
+                    Amount, CAST(Invoiced AS float) AS Invoiced, isClosed, SDisc1, SDisc2,
                     SDisc3, SDisc4, SDisc5, SDisc6, SDisc7,
                     SDisc8, SDisc9, SDisc10, SDiscId
                 FROM dbo.SalesOrderDetails
@@ -183,8 +133,8 @@ pub async fn get_all_sales_order_details(pool: &Pool) -> anyhow::Result<Vec<Sale
         .query(
             r#"
                 SELECT
-                    Id, SalesOrderId, Quantity, ItemCode, UnitPrice,
-                    Amount, Invoiced, isClosed, SDisc1, SDisc2,
+                    Id, SalesOrderId, CAST(Quantity AS float) AS Quantity, ItemCode, UnitPrice,
+                    Amount, CAST(Invoiced AS float) AS Invoiced, isClosed, SDisc1, SDisc2,
                     SDisc3, SDisc4, SDisc5, SDisc6, SDisc7,
                     SDisc8, SDisc9, SDisc10, SDiscId
                 FROM dbo.SalesOrderDetails
@@ -215,6 +165,10 @@ pub async fn update_sales_order_detail(
     .await?;
     let result = Box::pin(async {
         let client = transaction.client();
+        super::sales_order_entry_service::validate_quantity_for_item(client, sales_order_detail.item_code, sales_order_detail.quantity, sales_order_detail.invoiced).await?;
+
+        super::sales_order_entry_service::validate_quantity_for_item(client, sales_order_detail.item_code, sales_order_detail.quantity, sales_order_detail.invoiced).await?;
+
 
 
     let row = client
@@ -241,8 +195,8 @@ pub async fn update_sales_order_detail(
                     SDisc10 = @P17,
                     SDiscId = @P18
                 OUTPUT
-                    INSERTED.Id, INSERTED.SalesOrderId, INSERTED.Quantity, INSERTED.ItemCode, INSERTED.UnitPrice,
-                    INSERTED.Amount, INSERTED.Invoiced, INSERTED.isClosed, INSERTED.SDisc1, INSERTED.SDisc2,
+                    INSERTED.Id, INSERTED.SalesOrderId, CAST(INSERTED.Quantity AS float) AS Quantity, INSERTED.ItemCode, INSERTED.UnitPrice,
+                    INSERTED.Amount, CAST(INSERTED.Invoiced AS float) AS Invoiced, INSERTED.isClosed, INSERTED.SDisc1, INSERTED.SDisc2,
                     INSERTED.SDisc3, INSERTED.SDisc4, INSERTED.SDisc5, INSERTED.SDisc6, INSERTED.SDisc7,
                     INSERTED.SDisc8, INSERTED.SDisc9, INSERTED.SDisc10, INSERTED.SDiscId
                 WHERE Id = @P19;
@@ -308,4 +262,56 @@ pub async fn delete_sales_order_detail_by_id(
     transaction
         .finish(pool, result, |deleted| deleted.then_some(id))
         .await
+}
+
+pub(super) async fn insert_sales_order_detail(
+    client: &mut deadpool_tiberius::Client,
+    sales_order_detail: crate::models::sales_order_detail::NewSalesOrderDetail,
+) -> anyhow::Result<SalesOrderDetail> {
+    let row = client
+        .query(
+            r#"
+                INSERT INTO dbo.SalesOrderDetails (
+                    SalesOrderId, Quantity, ItemCode, UnitPrice, Amount,
+                    Invoiced, isClosed, SDisc1, SDisc2, SDisc3,
+                    SDisc4, SDisc5, SDisc6, SDisc7, SDisc8,
+                    SDisc9, SDisc10, SDiscId
+                )
+                OUTPUT
+                    INSERTED.Id, INSERTED.SalesOrderId, CAST(INSERTED.Quantity AS float) AS Quantity, INSERTED.ItemCode, INSERTED.UnitPrice,
+                    INSERTED.Amount, CAST(INSERTED.Invoiced AS float) AS Invoiced, INSERTED.isClosed, INSERTED.SDisc1, INSERTED.SDisc2,
+                    INSERTED.SDisc3, INSERTED.SDisc4, INSERTED.SDisc5, INSERTED.SDisc6, INSERTED.SDisc7,
+                    INSERTED.SDisc8, INSERTED.SDisc9, INSERTED.SDisc10, INSERTED.SDiscId
+                VALUES (
+                    @P1, @P2, @P3, @P4, @P5, @P6, @P7, @P8, @P9, @P10,
+                    @P11, @P12, @P13, @P14, @P15, @P16, @P17, @P18
+                );
+            "#,
+            &[
+                &sales_order_detail.sales_order_id,
+                &sales_order_detail.quantity,
+                &sales_order_detail.item_code,
+                &sales_order_detail.unit_price,
+                &sales_order_detail.amount,
+                &sales_order_detail.invoiced,
+                &sales_order_detail.is_closed,
+                &sales_order_detail.s_disc1,
+                &sales_order_detail.s_disc2,
+                &sales_order_detail.s_disc3,
+                &sales_order_detail.s_disc4,
+                &sales_order_detail.s_disc5,
+                &sales_order_detail.s_disc6,
+                &sales_order_detail.s_disc7,
+                &sales_order_detail.s_disc8,
+                &sales_order_detail.s_disc9,
+                &sales_order_detail.s_disc10,
+                &sales_order_detail.s_disc_id,
+            ],
+        )
+        .await?
+        .into_row()
+        .await?
+        .context("SalesOrderDetail inserted, but no record is returned")?;
+
+    sales_order_detail_from_row(row)
 }

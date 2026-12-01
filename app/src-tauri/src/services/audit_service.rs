@@ -175,6 +175,27 @@ impl AuditTransaction {
         self.connection.as_mut().expect("Active audit connection")
     }
 
+    /// Append a child insert to this transaction; the parent finish commits all events.
+    pub async fn record_created(
+        &mut self,
+        context: &AuditContext,
+        entity: AuditEntity,
+        id: i32,
+    ) -> anyhow::Result<()> {
+        let after = snapshot(self.client(), entity, id)
+            .await?
+            .context("Created record missing from audit snapshot")?;
+        let mut event = AuditEvent::new(
+            context,
+            AuditAction::Create,
+            entity,
+            Some(id),
+            AuditOutcome::Success,
+        );
+        event.after_data = Some(after.data);
+        insert(self.client(), &event).await
+    }
+
     async fn rollback(&mut self) -> anyhow::Result<()> {
         self.client()
             .simple_query("IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;")

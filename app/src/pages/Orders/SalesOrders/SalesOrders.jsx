@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react"
 import { useLocation, useNavigate } from "react-router-dom"
 import { invoke } from "@tauri-apps/api/core"
+import { Plus } from "lucide-react"
 
 import StatusLabelV1 from "../../components/StatusLabelV1"
 import StatusLabelV2 from "../../components/StatusLabelV2"
@@ -150,7 +151,13 @@ function SalesOrders () {
 
     return(
         <div className="flex flex-col gap-2 h-full">
-            <h1 className="text-2xl text-text">Sales Orders</h1>
+            <div className="flex items-center justify-between gap-3">
+                <h1 className="text-2xl text-text">Sales Orders</h1>
+                <button type="button" onClick={() => navigate("/orders/sales_orders/new")}
+                    className="flex cursor-pointer items-center gap-2 rounded-lg bg-accent px-3 py-2 font-semibold hover:bg-accent-light focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-strong">
+                    <Plus size={18} aria-hidden="true" />New Sales Order
+                </button>
+            </div>
 
             {/* Filter Controls */}
             <div className="flex flex-col gap-2 p-2 border border-border-soft rounded-lg bg-background">

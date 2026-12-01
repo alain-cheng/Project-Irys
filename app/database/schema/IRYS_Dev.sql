@@ -542,6 +542,7 @@ GO
 CREATE  TABLE IRYS_Dev.dbo.Units ( 
 	UnitCode             int    IDENTITY ( 1 , 1 )  NOT NULL,
 	UnitName             varchar(25)      NOT NULL,
+	AllowsFractional     bit CONSTRAINT DF_Units_AllowsFractional DEFAULT 0 NOT NULL,
 	CONSTRAINT pk_Unit PRIMARY KEY  ( UnitCode ) 
  );
 GO
@@ -793,11 +794,11 @@ GO
 CREATE  TABLE IRYS_Dev.dbo.SalesOrderDetails ( 
 	Id                   int    IDENTITY ( 1 , 1 )  NOT NULL,
 	SalesOrderId         int      NULL,
-	Quantity             int      NOT NULL,
+	Quantity             decimal(18,3)      NOT NULL,
 	ItemCode             int      NULL,
 	UnitPrice            float      NOT NULL,
 	Amount               float      NULL,
-	Invoiced             int  CONSTRAINT DF_SalesOrderDetails_Invoiced DEFAULT 0    NULL,
+	Invoiced             decimal(18,3)  CONSTRAINT DF_SalesOrderDetails_Invoiced DEFAULT 0    NULL,
 	isClosed             bit  CONSTRAINT DF_SalesOrderDetails_isClosed DEFAULT 0    NOT NULL,
 	SDisc1               int  CONSTRAINT DF_SalesOrderDetails_SDisc1 DEFAULT 0    NULL,
 	SDisc2               int  CONSTRAINT DF_SalesOrderDetails_SDisc2 DEFAULT 0    NULL,

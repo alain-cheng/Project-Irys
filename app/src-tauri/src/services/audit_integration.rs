@@ -99,7 +99,7 @@ fn run_audit_roundtrip() {
             update!(sales_order_detail_service, update_sales_order_detail, detail, detail.id, "quantity", 2);
             update!(order_service, update_order, order, order.id, "total", 90);
             update!(order_status_service, update_order_status, status, status.id, "statusName", format!("AT{} updated", &suffix[..6]));
-            anyhow::ensure!(item.selling_price == 90.0 && so.total == 90.0 && detail.quantity == 2 && order.total == 90.0 && supplier.credit == 10.0 && status.status_name.ends_with("updated"));
+            anyhow::ensure!(item.selling_price == 90.0 && so.total == 90.0 && detail.quantity == 2.0 && order.total == 90.0 && supplier.credit == 10.0 && status.status_name.ends_with("updated"));
 
             // Actual changes to private fields still count as successful updates.
             update!(customer_service, update_customer, customer, customer.id, "phone", format!("{private}_edited"));

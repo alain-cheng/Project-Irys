@@ -133,7 +133,7 @@ describe("Authentication", () => {
     test("registers without choosing a role and returns to login", async () => {
         const user = userEvent.setup()
         renderAuth()
-        await user.click(screen.getByRole("link", { name: "Create an account (temporary)" }))
+        await user.click(screen.getByRole("link", { name: "Register a new account" }))
         await fillRegistration(user)
         await user.click(screen.getByRole("button", { name: "Register" }))
         expect(invoke).toHaveBeenCalledWith("register_user", {

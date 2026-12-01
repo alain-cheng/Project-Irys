@@ -481,6 +481,8 @@ VALUES
 GO
 SET IDENTITY_INSERT dbo.Units OFF;
 GO
+UPDATE dbo.Units SET AllowsFractional = 1 WHERE UnitCode IN (16,17,18,19,20,21,22);
+GO
 
 ---------------------------------------------------
 ---                 Categories                  ---

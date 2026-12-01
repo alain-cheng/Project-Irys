@@ -19,6 +19,7 @@ import PaymentHistory from "./pages/Orders/Customers/pages/PaymentHistory"
 import SalesHistory from "./pages/Orders/Customers/pages/SalesHistory"
 import SalesOrders from "./pages/Orders/SalesOrders/SalesOrders"
 import SalesOrderDetails from "./pages/Orders/SalesOrders/SalesOrderDetails"
+import CreateSalesOrder from "./pages/Orders/SalesOrders/CreateSalesOrder"
 import Invoices from "./pages/Orders/Invoices/Invoices"
 import InvoiceDetails from "./pages/Orders/Invoices/InvoiceDetails"
 import OrderPayments from "./pages/Orders/OrderPayments/OrderPayments"
@@ -77,6 +78,7 @@ function App() {
               </Route>
 
               <Route path="sales_orders" element={<SalesOrders />}/>
+              <Route path="sales_orders/new" element={<CreateSalesOrder />}/>
               <Route path="sales_orders/:salesOrderId" element={<SalesOrderDetails/>}/>
 
               <Route path="invoices" element={<Invoices />}/>
