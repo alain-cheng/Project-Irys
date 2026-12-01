@@ -13,7 +13,7 @@ use serde_json::{json, Value};
 use uuid::Uuid;
 
 #[test]
-#[ignore = "requires seeded local IRYS_Dev SQL Server; retains inactive test user and audit evidence"]
+#[ignore = "requires local IRYS_Dev SQL Server; retains inactive test user and audit evidence"]
 fn local_database_audit_roundtrip() {
     // This integration scenario holds all seven large CRUD contracts in one
     // debug future. Keep its test harness off the small Windows test stack.

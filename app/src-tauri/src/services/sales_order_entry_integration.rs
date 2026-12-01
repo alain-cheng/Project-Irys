@@ -15,6 +15,7 @@ use serde_json::json;
 use uuid::Uuid;
 
 #[test]
+#[ignore = "requires local IRYS_Dev SQL Server; retains inactive test user and audit evidence"]
 fn local_database_sales_order_entry_roundtrip() {
     std::thread::Builder::new()
         .stack_size(16 * 1024 * 1024)
