@@ -21,7 +21,7 @@ pub(crate) async fn credentials_by_username(
         .context("Failed to retrieve database connection.")?;
     let row = client
         .query(
-            "SELECT UserId, PasswordHash, isActive FROM dbo.Users WHERE LOWER(Username) = @P1;",
+            "SELECT UserId, PasswordHash, isActive FROM dbo.Users WHERE Username COLLATE Latin1_General_100_BIN2 = @P1;",
             &[&username],
         )
         .await?
@@ -116,7 +116,7 @@ pub(crate) async fn register_user(
         BEGIN TRY
             BEGIN TRANSACTION;
             DECLARE @UserCount bigint = (SELECT COUNT_BIG(*) FROM dbo.Users WITH (TABLOCKX, HOLDLOCK));
-            IF EXISTS (SELECT 1 FROM dbo.Users WHERE LOWER(Username) = @P1)
+            IF EXISTS (SELECT 1 FROM dbo.Users WHERE Username COLLATE Latin1_General_100_BIN2 = @P1)
                 THROW 50001, 'Username is already in use.', 1;
             DECLARE @RoleName varchar(50) = CASE WHEN @UserCount = 0 THEN 'Administrator' ELSE 'Staff' END;
             DECLARE @RoleId int = (SELECT Id FROM dbo.Roles WHERE RoleName = @RoleName);

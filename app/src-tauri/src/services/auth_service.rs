@@ -39,7 +39,7 @@ fn verify_password(password: &str, encoded: &str) -> bool {
 }
 
 fn normalize_username(username: &str) -> anyhow::Result<String> {
-    let username = username.trim().to_ascii_lowercase();
+    let username = username.trim().to_owned();
     anyhow::ensure!(
         (3..=64).contains(&username.len())
             && username
@@ -288,15 +288,85 @@ mod tests {
         assert!(first.len() <= 255);
         assert!(verify_password("A sufficiently long password", &first));
         assert!(!verify_password("Incorrect password", &first));
+        assert!(!verify_password("a sufficiently long password", &first));
         assert!(!verify_password("anything", "malformed hash"));
     }
 
     #[test]
-    fn usernames_are_normalized_and_validated() {
-        assert_eq!(normalize_username(" Staff.One ").unwrap(), "staff.one");
+    fn usernames_preserve_case_and_are_validated() {
+        assert_eq!(normalize_username(" Staff.One ").unwrap(), "Staff.One");
+        assert_ne!(
+            normalize_username("Admin").unwrap(),
+            normalize_username("admin").unwrap()
+        );
         for name in ["", "ab", "has spaces", "name@example.com", "staff'--"] {
             assert!(normalize_username(name).is_err());
         }
+    }
+
+    #[test]
+    #[ignore = "requires upgraded local SQL Server; retains inactive case-test accounts and audit evidence"]
+    fn local_database_case_sensitive_auth_roundtrip() {
+        tauri::async_runtime::block_on(async {
+            let pool = crate::config::database::create_connection_pool().unwrap();
+            let mixed = format!("CaseTest_{}", &Uuid::new_v4().simple().to_string()[..12]);
+            let lower = mixed.to_ascii_lowercase();
+            let first_password = format!("CaseTest secret {}", Uuid::new_v4());
+            let second_password = format!("Separate secret {}", Uuid::new_v4());
+            let session = AuthSession::default();
+            let mut created_ids = Vec::new();
+            let result: anyhow::Result<()> = async {
+                let first = register(&pool, RegistrationRequest { username: mixed.clone(), password: first_password.clone() }).await?;
+                created_ids.push(first.user_id);
+                anyhow::ensure!(first.username == mixed, "Registration changed username casing");
+                let wrong = login(&pool, &session, LoginRequest { username: lower.clone(), password: first_password.clone() })
+                    .await.err().context("Wrong username casing authenticated")?;
+                anyhow::ensure!(wrong.to_string() == "Invalid username or password.");
+                anyhow::ensure!(session.user_id()?.is_none());
+                let logged_in = login(&pool, &session, LoginRequest { username: mixed.clone(), password: first_password.clone() }).await?;
+                anyhow::ensure!(logged_in.user_id == first.user_id && logged_in.username == mixed);
+                logout(&pool, &session).await?;
+                login(&pool, &session, LoginRequest { username: mixed.clone(), password: first_password.to_ascii_lowercase() })
+                    .await.err().context("Wrong password casing authenticated")?;
+                anyhow::ensure!(session.user_id()?.is_none());
+                register(&pool, RegistrationRequest { username: mixed.clone(), password: second_password.clone() })
+                    .await.err().context("Exact duplicate username accepted")?;
+                let second = register(&pool, RegistrationRequest { username: lower.clone(), password: second_password.clone() }).await?;
+                created_ids.push(second.user_id);
+                anyhow::ensure!(first.user_id != second.user_id && second.username == lower, "Case-distinct accounts were merged");
+                login(&pool, &session, LoginRequest { username: lower.clone(), password: first_password.clone() })
+                    .await.err().context("Case-distinct account used another account's password")?;
+                let logged_in = login(&pool, &session, LoginRequest { username: lower.clone(), password: second_password.clone() }).await?;
+                anyhow::ensure!(logged_in.user_id == second.user_id && logged_in.username == lower);
+                logout(&pool, &session).await?;
+                let mut client = pool.get().await?;
+                let row = client.query("SELECT ActorUsername, AttemptedUsername FROM dbo.AuditLogs WHERE ActorUserId=@P1 AND Action='LOGIN' AND Outcome='SUCCESS';", &[&first.user_id]).await?.into_row().await?.context("Missing case-preserving login audit event")?;
+                anyhow::ensure!(row.try_get::<&str,_>("ActorUsername")? == Some(mixed.as_str()));
+                anyhow::ensure!(row.try_get::<&str,_>("AttemptedUsername")? == Some(mixed.as_str()));
+                Ok(())
+            }.await;
+            let cleanup = AuditContext::anonymous();
+            for id in created_ids {
+                let mut tx = audit_service::AuditTransaction::begin(
+                    &pool,
+                    &cleanup,
+                    AuditAction::Update,
+                    AuditEntity::Users,
+                    Some(id),
+                )
+                .await
+                .unwrap();
+                let disabled = tx
+                    .client()
+                    .execute("UPDATE dbo.Users SET isActive=0 WHERE UserId=@P1;", &[&id])
+                    .await
+                    .map(|_| id)
+                    .map_err(Into::into);
+                tx.finish(&pool, disabled, |id| Some(*id)).await.unwrap();
+            }
+            logout(&pool, &session).await.unwrap();
+            result.unwrap();
+        });
     }
 
     /// Explicitly opt in after setup-dev.ps1. Requires an empty Users table and
@@ -325,7 +395,7 @@ mod tests {
             drop(client);
 
             let suffix = OsRng.next_u64();
-            let admin_name = format!("auth_test_admin_{suffix:x}");
+            let admin_name = format!("auth_test_admin_{suffix:x}").to_uppercase();
             let staff_name = format!("auth_test_staff_{suffix:x}");
             let password = format!("Temporary test password {}", OsRng.next_u64());
             let result: anyhow::Result<()> = async {

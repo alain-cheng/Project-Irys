@@ -42,16 +42,16 @@ export default function Register() {
                 <form onSubmit={handleSubmit} className="flex flex-col gap-5">
                     <div className="flex flex-col gap-2">
                         <label htmlFor="username" className="text-sm font-semibold">Username</label>
-                        <input id="username" name="username" autoComplete="username" required minLength={3} maxLength={64}
+                        <input id="username" name="username" autoComplete="username" autoCapitalize="none" spellCheck={false} required minLength={3} maxLength={64}
                             pattern="[A-Za-z0-9._\-]{3,64}" aria-describedby="username-help"
                             value={username} onChange={event => setUsername(event.target.value)} className={inputClass} />
-                        <p id="username-help" className="text-xs">3–64 letters, numbers, dots, underscores, or hyphens. Usernames are case insensitive.</p>
+                        <p id="username-help" className="text-xs">3-64 letters, digits, dots, underscores, or hyphens. Usernames are case sensitive.</p>
                     </div>
                     <div className="flex flex-col gap-2">
                         <label htmlFor="password" className="text-sm font-semibold">Password</label>
                         <input id="password" name="password" type="password" autoComplete="new-password" required minLength={12} maxLength={128}
                             aria-describedby="password-help" value={password} onChange={event => setPassword(event.target.value)} className={inputClass} />
-                        <p id="password-help" className="text-xs">Use 12–128 characters. Spaces are allowed.</p>
+                        <p id="password-help" className="text-xs">Use 12-128 characters. Spaces are allowed.</p>
                     </div>
                     <div className="flex flex-col gap-2">
                         <label htmlFor="confirm-password" className="text-sm font-semibold">Confirm password</label>

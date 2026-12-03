@@ -696,7 +696,7 @@ GO
 CREATE  TABLE IRYS_Dev.dbo.Users ( 
 	UserId               int    IDENTITY ( 1 , 1 )  NOT NULL,
 	EmployeeId           int      NULL,
-	Username             varchar(255)      NOT NULL,
+	Username             varchar(255) COLLATE Latin1_General_100_BIN2 NOT NULL,
 	PasswordHash         varchar(255)      NOT NULL,
 	RoleId               int      NOT NULL,
 	isActive             bit  CONSTRAINT DF_Users_isActive DEFAULT 0    NOT NULL,

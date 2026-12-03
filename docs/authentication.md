@@ -29,3 +29,32 @@ cargo test --lib local_database_auth_roundtrip -- --ignored
 This test creates temporary accounts, exercises registration, login, logout, and
 permission/activation changes, then deactivates its test accounts to preserve their
 audit history. It does not run in CI.
+
+## Username casing
+
+- Registration preserves uppercase/lowercase letters. Login requires the stored casing.
+- Passwords remain case sensitive and use Argon2id hashing.
+- Existing usernames are not renamed. Older registrations were saved in lowercase;
+  their discarded capitalization cannot be recovered automatically.
+
+For an existing development database, run from `app`:
+
+```powershell
+sqlcmd -S localhost -E -C -b -i .\database\scripts\upgrade-case-sensitive-usernames.sql
+```
+
+This transactional, repeatable upgrade changes only the Username column collation
+and rebuilds its unique constraint. It preserves account IDs, names, hashes, and roles.
+The SQL export specifies `Latin1_General_100_BIN2`; use this collation for Users.Username
+when maintaining or re-exporting the DbSchema model. Backend comparisons explicitly
+apply it too, so login does not rely on the database's default collation.
+
+Run the opt-in local SQL Server check from `app/src-tauri`:
+
+```powershell
+cargo test --lib local_database_case_sensitive_auth_roundtrip -- --ignored
+```
+
+It checks exact-case login, wrong-case rejection, case-distinct accounts, duplicate
+rejection, password casing, and audit attribution. Test accounts are deactivated and
+their audit history is retained. This database test is ignored in ordinary CI runs.

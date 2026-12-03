@@ -46,6 +46,9 @@ function Login() {
                             name="username"
                             type="text"
                             autoComplete="username"
+                            autoCapitalize="none"
+                            spellCheck={false}
+                            aria-describedby="username-case-help"
                             required
                             maxLength={64}
                             value={username}

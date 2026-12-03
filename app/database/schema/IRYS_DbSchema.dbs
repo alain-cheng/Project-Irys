@@ -1495,7 +1495,9 @@ UNIT.UNITCODE > Units.Id]]></comment>
 				<identity><![CDATA[IDENTITY ( 1 , 1 )]]></identity>
 			</column>
 			<column name="EmployeeId" type="int" />
-			<column name="Username" type="varchar" length="255" mandatory="y" />
+			<column name="Username" type="varchar" length="255" mandatory="y" >
+				<column_options><![CDATA[COLLATE Latin1_General_100_BIN2]]></column_options>
+			</column>
 			<column name="PasswordHash" type="varchar" length="255" mandatory="y" />
 			<column name="RoleId" type="int" mandatory="y" />
 			<column name="isActive" type="bit" mandatory="y" >
