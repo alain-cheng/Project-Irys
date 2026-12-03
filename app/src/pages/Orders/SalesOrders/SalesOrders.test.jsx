@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from "vitest"
-import { act, render, screen, within } from "@testing-library/react"
+import { act, render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { MemoryRouter, Route, Routes } from "react-router-dom"
 import { invoke } from "@tauri-apps/api/core"
@@ -50,9 +50,17 @@ const mockItems = {
     24: { itemCode: 24, itemName: "Plant Pot" },
 }
 
-function mockBackend(orders, detailsByOrder = {}, itemsByCode = mockItems) {
+const mockCustomers = [
+    { id: 1001, companyName: "Acme Hardware" },
+    { id: 1002, companyName: "North Supplies" },
+    { id: 1003, companyName: "Acme Electrical" },
+    { id: 1004, companyName: null },
+]
+
+function mockBackend(orders, detailsByOrder = {}, itemsByCode = mockItems, customers = mockCustomers) {
     invoke.mockImplementation((command, args) => {
         if (command === "get_all_sales_orders") return Promise.resolve(orders)
+        if (command === "get_all_customers") return Promise.resolve(customers)
         if (command === "get_sales_order_by_id") return Promise.resolve(orders.find(order => order.id === args.id) ?? null)
         if (command === "get_order_status_by_id") return Promise.resolve(mockStatuses[args.id] ?? null)
         if (command === "get_sales_order_details_by_sales_order_id") {
@@ -119,9 +127,9 @@ describe("SalesOrders Main Table", () => {
             "2002", "2026-11-16", "1002", "UNSPECIFIED", "0.00", "-", "-", "-", "-", "-", "-", "-", "-",
         ])
         const customerFilter = screen.getByRole("combobox", { name: "Customer:" })
-        expect(customerFilter).toBeDisabled()
+        expect(customerFilter).toBeEnabled()
         expect(customerFilter).toHaveValue("")
-        expect(within(customerFilter).getAllByRole("option")).toHaveLength(1)
+        expect(invoke).toHaveBeenCalledWith("get_all_customers")
     })
 
     test("Loads details only after selection and clears them when the row is deselected", async () => {
@@ -140,7 +148,7 @@ describe("SalesOrders Main Table", () => {
         expect(cell.closest("tr")).not.toHaveClass("bg-yellow-200")
         expect(screen.queryByText("Unexpected detail navigation")).not.toBeInTheDocument()
         expect(invoke).toHaveBeenCalledWith("get_order_status_by_id", { id: 3 })
-        expect(invoke).toHaveBeenCalledTimes(3)
+        expect(invoke).toHaveBeenCalledTimes(4)
     })
 
     test("Shows an empty state when the database has no sales orders", async () => {
@@ -152,7 +160,8 @@ describe("SalesOrders Main Table", () => {
     test("Displays Tauri string errors without showing an empty result", async () => {
         invoke.mockRejectedValue("Failed to retrieve database connection.")
         renderSalesOrders()
-        expect(await screen.findByRole("alert")).toHaveTextContent("DB Error: Failed to retrieve database connection.")
+        const table = within(screen.getByRole("table", { name: "Sales orders", exact: true }))
+        expect(await table.findByRole("alert")).toHaveTextContent("DB Error: Failed to retrieve database connection.")
         expect(screen.queryByText("No sales orders found.")).not.toBeInTheDocument()
     })
 
@@ -188,6 +197,7 @@ describe("SalesOrders Main Table", () => {
 
     test("Preserves all rows when a status is missing or its lookup fails", async () => {
         invoke.mockImplementation((command, args) => {
+            if (command === "get_all_customers") return Promise.resolve(mockCustomers)
             if (command === "get_all_sales_orders") return Promise.resolve([
                 mockSalesOrder,
                 { ...mockSalesOrder, id: 2002, orderStatusId: 2 },
@@ -384,4 +394,165 @@ describe("SalesOrders Main Table", () => {
         expect(invoke).toHaveBeenCalledWith("get_sales_order_by_id", { id: 2001 })
         expect(screen.queryByRole("table", { name: "Sales orders", exact: true })).not.toBeInTheDocument()
     })
+    test("suggests customers by partial name and filters only after an exact name is typed", async () => {
+        const user = userEvent.setup()
+        mockBackend([mockSalesOrder, { ...mockSalesOrder, id: 2002, customerId: 1002, remarks: "North order" }])
+        renderSalesOrders()
+        await screen.findByText("Database sales order")
+        const search = screen.getByRole("combobox", { name: "Customer:" })
+        await user.type(search, "acme")
+        expect(screen.getByRole("option", { name: "Acme Hardware (#1001)" })).toBeInTheDocument()
+        expect(screen.getByRole("option", { name: "Acme Electrical (#1003)" })).toBeInTheDocument()
+        expect(screen.queryByRole("option", { name: "North Supplies (#1002)" })).not.toBeInTheDocument()
+        expect(screen.getByText("North order")).toBeInTheDocument()
+        await user.type(search, " hardware")
+        expect(screen.getByText("Database sales order")).toBeInTheDocument()
+        expect(screen.queryByText("North order")).not.toBeInTheDocument()
+        expect(invoke.mock.calls.filter(([command]) => command === "get_all_customers")).toHaveLength(1)
+        expect(invoke.mock.calls.filter(([command]) => command === "get_all_sales_orders")).toHaveLength(1)
+    })
+
+    test("filters by exact customer ID and clearing restores all orders including unassigned ones", async () => {
+        const user = userEvent.setup()
+        mockBackend([mockSalesOrder,
+            { ...mockSalesOrder, id: 2002, customerId: 1002, remarks: "North order" },
+            { ...mockSalesOrder, id: 2003, customerId: null, remarks: "Unassigned order" },
+        ])
+        renderSalesOrders()
+        await screen.findByText("North order")
+        await user.type(screen.getByRole("combobox", { name: "Customer:" }), "1002")
+        expect(screen.getByText("North order")).toBeInTheDocument()
+        expect(screen.queryByText("Database sales order")).not.toBeInTheDocument()
+        expect(screen.queryByText("Unassigned order")).not.toBeInTheDocument()
+        await user.click(screen.getByRole("button", { name: "Clear customer filter" }))
+        expect(screen.getByText("Database sales order")).toBeInTheDocument()
+        expect(screen.getByText("Unassigned order")).toBeInTheDocument()
+        expect(screen.getByRole("combobox", { name: "Customer:" })).toHaveValue("")
+    })
+
+    test("accepts a clicked suggestion for a partially typed customer name", async () => {
+        const user = userEvent.setup()
+        mockBackend([mockSalesOrder, { ...mockSalesOrder, id: 2002, customerId: 1002, remarks: "North order" }])
+        renderSalesOrders()
+        await screen.findByText("North order")
+        const search = screen.getByRole("combobox", { name: "Customer:" })
+        await user.type(search, "nor")
+        await user.click(screen.getByRole("option", { name: "North Supplies (#1002)" }))
+        expect(search).toHaveValue("North Supplies (#1002)")
+        expect(search).toHaveAttribute("aria-expanded", "false")
+        expect(screen.getByText("North order")).toBeInTheDocument()
+        expect(screen.queryByText("Database sales order")).not.toBeInTheDocument()
+        await user.click(search)
+        await user.keyboard("{End}{Backspace}")
+        expect(screen.getByRole("option", { name: "North Supplies (#1002)" })).toBeInTheDocument()
+    })
+
+    test("supports keyboard suggestion selection and Escape dismissal", async () => {
+        const user = userEvent.setup()
+        mockBackend([mockSalesOrder, { ...mockSalesOrder, id: 2002, customerId: 1002, remarks: "North order" }])
+        renderSalesOrders()
+        await screen.findByText("North order")
+        const search = screen.getByRole("combobox", { name: "Customer:" })
+        await user.type(search, "North")
+        await user.keyboard("{ArrowDown}")
+        expect(search).toHaveAttribute("aria-activedescendant", screen.getByRole("option", { name: "North Supplies (#1002)" }).id)
+        await user.keyboard("{Enter}")
+        expect(screen.queryByText("Database sales order")).not.toBeInTheDocument()
+        await user.click(search)
+        expect(search).toHaveAttribute("aria-expanded", "true")
+        await user.keyboard("{Escape}")
+        expect(search).toHaveAttribute("aria-expanded", "false")
+        expect(screen.getByText("North order")).toBeInTheDocument()
+    })
+
+    test("requires a suggestion choice when company names are duplicated", async () => {
+        const user = userEvent.setup()
+        mockBackend([mockSalesOrder, { ...mockSalesOrder, id: 2002, customerId: 1002, remarks: "Second branch order" }], {}, mockItems,
+            [{ id: 1001, companyName: "Same Company" }, { id: 1002, companyName: "Same Company" }])
+        renderSalesOrders()
+        await screen.findByText("Second branch order")
+        await user.type(screen.getByRole("combobox", { name: "Customer:" }), "Same Company")
+        expect(screen.getByText("Database sales order")).toBeInTheDocument()
+        expect(screen.getByText("Second branch order")).toBeInTheDocument()
+        await user.click(screen.getByRole("option", { name: "Same Company (#1002)" }))
+        expect(screen.queryByText("Database sales order")).not.toBeInTheDocument()
+        expect(screen.getByText("Second branch order")).toBeInTheDocument()
+    })
+
+    test("shows customer-specific empty orders and handles searches without customer matches", async () => {
+        const user = userEvent.setup()
+        mockBackend([mockSalesOrder])
+        renderSalesOrders()
+        await screen.findByText("Database sales order")
+        const search = screen.getByRole("combobox", { name: "Customer:" })
+        await user.type(search, "1003")
+        expect(screen.getByText("No sales orders found for this customer.")).toBeInTheDocument()
+        await user.clear(search)
+        await user.type(search, "Not a customer")
+        expect(screen.getByText("No matching customers.")).toBeInTheDocument()
+        expect(screen.getByText("Database sales order")).toBeInTheDocument()
+        await user.clear(search)
+        await user.type(search, "1004")
+        expect(screen.getByRole("option", { name: "Unnamed customer (#1004)" })).toBeInTheDocument()
+        expect(screen.getByText("No sales orders found for this customer.")).toBeInTheDocument()
+    })
+
+    test("clears selected order details and ignores pending results when the customer filter changes", async () => {
+        const user = userEvent.setup()
+        let finishDetails
+        mockBackend([mockSalesOrder, { ...mockSalesOrder, id: 2002, customerId: 1002, remarks: "North order" }], {
+            2001: new Promise(resolve => { finishDetails = resolve }),
+        })
+        renderSalesOrders()
+        await user.click(await screen.findByText("Database sales order"))
+        expect(screen.getByRole("status")).toHaveTextContent("Loading sales order details...")
+        await user.type(screen.getByRole("combobox", { name: "Customer:" }), "1002")
+        expect(screen.getByText("Select a sales order to view its items.")).toBeInTheDocument()
+        await act(async () => { finishDetails([mockDetail]) })
+        expect(screen.queryByText("Database Drill")).not.toBeInTheDocument()
+        expect(invoke).not.toHaveBeenCalledWith("get_item_by_id", { id: 15 })
+        await user.dblClick(screen.getByText("North order"))
+        expect(await screen.findByText("Sales Order: 2002")).toBeInTheDocument()
+    })
+
+    test("keeps all orders available when customer lookup fails and supports retrying the search", async () => {
+        const user = userEvent.setup()
+        mockBackend([mockSalesOrder])
+        const base = invoke.getMockImplementation()
+        let attempts = 0
+        invoke.mockImplementation((command, args) => {
+            if (command === "get_all_customers") {
+                attempts += 1
+                return attempts === 1 ? Promise.reject("Customers unavailable") : Promise.resolve(mockCustomers)
+            }
+            return base(command, args)
+        })
+        renderSalesOrders()
+        expect(await screen.findByText("Database sales order")).toBeInTheDocument()
+        expect(screen.getByRole("alert")).toHaveTextContent("Customer search unavailable")
+        expect(screen.getByRole("combobox", { name: "Customer:" })).toBeDisabled()
+        await user.click(screen.getByRole("button", { name: "Retry customer search" }))
+        await waitFor(() => expect(screen.getByRole("combobox", { name: "Customer:" })).toBeEnabled())
+        await user.type(screen.getByRole("combobox", { name: "Customer:" }), "1001")
+        expect(screen.getByText("Database sales order")).toBeInTheDocument()
+        expect(screen.queryByRole("alert")).not.toBeInTheDocument()
+        expect(invoke.mock.calls.filter(([command]) => command === "get_all_sales_orders")).toHaveLength(1)
+    })
+
+    test("Enter accepts an exact name even when another customer's name extends it", async () => {
+        const user = userEvent.setup()
+        mockBackend([mockSalesOrder, { ...mockSalesOrder, id: 2002, customerId: 1002, remarks: "Annex order" }], {}, mockItems,
+            [{ id: 1001, companyName: "Acme Hardware" }, { id: 1002, companyName: "Acme Hardware Annex" }])
+        renderSalesOrders()
+        await screen.findByText("Annex order")
+        const search = screen.getByRole("combobox", { name: "Customer:" })
+        await user.type(search, "Acme Hardware")
+        expect(screen.getAllByRole("option")).toHaveLength(2)
+        await user.keyboard("{Enter}")
+        expect(search).toHaveValue("Acme Hardware (#1001)")
+        expect(search).toHaveAttribute("aria-expanded", "false")
+        expect(screen.getByText("Database sales order")).toBeInTheDocument()
+        expect(screen.queryByText("Annex order")).not.toBeInTheDocument()
+    })
+
 })

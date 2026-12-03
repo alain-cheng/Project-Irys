@@ -5,6 +5,7 @@ import { Plus } from "lucide-react"
 
 import StatusLabelV1 from "../../components/StatusLabelV1"
 import StatusLabelV2 from "../../components/StatusLabelV2"
+import CustomerCombobox from "./components/CustomerCombobox"
 
 const discountColumns = Array.from({ length: 10 }, (_, index) => ({
     field: `sDisc${index + 1}`,
@@ -24,8 +25,36 @@ function SalesOrders () {
     const [detailsLoading, setDetailsLoading] = useState(false)
     const [detailsError, setDetailsError] = useState(null)
     const [itemNames, setItemNames] = useState({})
+    const [customers, setCustomers] = useState([])
+    const [customersLoading, setCustomersLoading] = useState(true)
+    const [customersError, setCustomersError] = useState(null)
+    const [customerReloadKey, setCustomerReloadKey] = useState(0)
+    const [customerId, setCustomerId] = useState(null)
 
     const selectedSalesOrder = salesOrdersView.find(order => order.id === selectedSalesOrderId)
+    const filteredSalesOrders = customerId === null
+        ? salesOrdersView
+        : salesOrdersView.filter(order => order.customerId === customerId)
+
+    useEffect(() => {
+        let active = true
+        invoke("get_all_customers")
+            .then(result => {
+                if (active) setCustomers(result.map(({ id, companyName }) => ({ id, companyName })))
+            })
+            .catch(error => { if (active) setCustomersError(String(error)) })
+            .finally(() => { if (active) setCustomersLoading(false) })
+        return () => { active = false }
+    }, [customerReloadKey])
+
+    function handleCustomerFilter(id) {
+        if (id === customerId) return
+        setCustomerId(id)
+        setSelectedSalesOrderId(null)
+        setSalesOrdersItemsView([])
+        setDetailsLoading(false)
+        setDetailsError(null)
+    }
 
     useEffect(() => {
         let active = true
@@ -161,22 +190,23 @@ function SalesOrders () {
 
             {/* Filter Controls */}
             <div className="flex flex-col gap-2 p-2 border border-border-soft rounded-lg bg-background">
-                <label className="flex items-center gap-2">
-                    <span>Customer:</span>
-
-                    <select
-                        value=""
-                        disabled
-                        className="px-2 py-1 border border-border-soft"
-                    >
-                        <option value="">All</option>
-                    </select>
-                </label>
+                <CustomerCombobox customers={customers} loading={customersLoading}
+                    disabled={customersLoading || customersError !== null} onSelect={handleCustomerFilter} />
+                {customersError && <div>
+                    <p role="alert" className="text-sm text-red-700">Customer search unavailable: {customersError}</p>
+                    <button type="button" onClick={() => {
+                        setCustomersLoading(true)
+                        setCustomersError(null)
+                        setCustomerReloadKey(key => key + 1)
+                    }} className="mt-1 cursor-pointer rounded border border-border-soft px-2 py-1 text-sm hover:bg-accent-soft">
+                        Retry customer search
+                    </button>
+                </div>}
             </div>
 
             {/* Main Table */}
-            <div className="min-h-0">
-                <div className="w-full max-h-50 overflow-auto border border-border-soft">
+            <div className="min-h-0 overflow-auto rounded-lg border border-border-soft">
+                <div className="w-full max-h-50">
                     <table aria-label="Sales orders" className="min-w-full">
 
                         <thead className="sticky top-0 z-10  border">
@@ -208,12 +238,12 @@ function SalesOrders () {
                                     <td colSpan={13} role="alert">DB Error: {error}</td>
                                 </tr>
                             )}
-                            {!loading && !error && salesOrdersView.length === 0 && (
+                            {!loading && !error && filteredSalesOrders.length === 0 && (
                                 <tr>
-                                    <td colSpan={13}>No sales orders found.</td>
+                                    <td colSpan={13}>{customerId === null ? "No sales orders found." : "No sales orders found for this customer."}</td>
                                 </tr>
                             )}
-                            {salesOrdersView.map((so, index) => (
+                            {filteredSalesOrders.map((so, index) => (
                                 <tr 
                                     key={so.id} 
                                     onClick={event => handleSelectSalesOrder(so.id, event.detail)}
@@ -251,8 +281,8 @@ function SalesOrders () {
             </div>
 
             {/* Sub table */}
-            <div className="min-h-0">
-                <div className="w-full max-h-[calc(100vh-180px)] overflow-auto">
+            <div className="min-h-0 overflow-auto rounded-lg border border-border-soft">
+                <div className="min-w-full max-h-[calc(100vh-180px)] ">
                     <table aria-label="Sales order items" className="min-w-full">
 
                         <thead className="sticky top-0 z-10  border">
