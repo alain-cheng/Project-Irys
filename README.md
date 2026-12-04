@@ -8,11 +8,7 @@ The production version of this system will contain additional features, business
 ---
 
 **Planned Features**:
-- Database Integration
-- DB Migration Tools
-- User Authentication
-- Role based access control
-- Audit logs
+- Audit log viewer
 
 ## Requirements
 - [Node.js](https://docs.npmjs.com/downloading-and-installing-node-js-and-npm)

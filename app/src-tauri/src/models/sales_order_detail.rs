@@ -5,11 +5,11 @@ use serde::{Deserialize, Serialize};
 pub struct SalesOrderDetail {
     pub id: i32,
     pub sales_order_id: Option<i32>,
-    pub quantity: i32,
+    pub quantity: f64,
     pub item_code: Option<i32>,
     pub unit_price: f64,
     pub amount: Option<f64>,
-    pub invoiced: Option<i32>,
+    pub invoiced: Option<f64>,
     pub is_closed: bool,
     pub s_disc1: Option<i32>,
     pub s_disc2: Option<i32>,
@@ -28,12 +28,12 @@ pub struct SalesOrderDetail {
 #[serde(rename_all = "camelCase")]
 pub struct NewSalesOrderDetail {
     pub sales_order_id: Option<i32>,
-    pub quantity: i32,
+    pub quantity: f64,
     pub item_code: Option<i32>,
     pub unit_price: f64,
     pub amount: Option<f64>,
-    #[serde(default = "default_optional_zero")]
-    pub invoiced: Option<i32>,
+    #[serde(default = "default_optional_quantity_zero")]
+    pub invoiced: Option<f64>,
     #[serde(default)]
     pub is_closed: bool,
     #[serde(default = "default_optional_zero")]
@@ -64,11 +64,11 @@ pub struct NewSalesOrderDetail {
 #[serde(rename_all = "camelCase")]
 pub struct UpdateSalesOrderDetail {
     pub sales_order_id: Option<i32>,
-    pub quantity: i32,
+    pub quantity: f64,
     pub item_code: Option<i32>,
     pub unit_price: f64,
     pub amount: Option<f64>,
-    pub invoiced: Option<i32>,
+    pub invoiced: Option<f64>,
     pub is_closed: bool,
     pub s_disc1: Option<i32>,
     pub s_disc2: Option<i32>,
@@ -91,6 +91,10 @@ fn default_discount_id() -> String {
     "Net".to_owned()
 }
 
+fn default_optional_quantity_zero() -> Option<f64> {
+    Some(0.0)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -99,11 +103,11 @@ mod tests {
     fn full_payload() -> Value {
         json!({
             "salesOrderId": 2,
-            "quantity": 3,
+            "quantity": 3.0,
             "itemCode": 4,
             "unitPrice": 5.25,
             "amount": 6.25,
-            "invoiced": 7,
+            "invoiced": 7.0,
             "isClosed": true,
             "sDisc1": 9,
             "sDisc2": 10,
@@ -122,8 +126,8 @@ mod tests {
     #[test]
     fn creation_uses_existing_defaults() {
         let record: NewSalesOrderDetail =
-            serde_json::from_value(json!({ "quantity": 3, "unitPrice": 5.25 })).unwrap();
-        assert_eq!(record.invoiced, Some(0));
+            serde_json::from_value(json!({ "quantity": 3.0, "unitPrice": 5.25 })).unwrap();
+        assert_eq!(record.invoiced, Some(0.0));
         assert!(!record.is_closed);
         assert_eq!(record.s_disc1, Some(0));
         assert_eq!(record.s_disc2, Some(0));

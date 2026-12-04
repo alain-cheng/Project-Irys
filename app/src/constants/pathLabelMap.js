@@ -5,6 +5,7 @@ export const pathLabelMap = {
     payment_history: "Payment History",
     data_entry: "Data Entry",
     sales_orders: "Sales Orders",
+    new: "New",
     invoices: "Invoices",
     order_payments: "Order Payments",
     credit_returns: "Credit Returns",

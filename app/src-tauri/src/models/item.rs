@@ -557,7 +557,7 @@ mod tests {
         let update: UpdateItem = serde_json::from_value(payload.clone()).unwrap();
         assert_eq!(update.r1_s_price, 0.0);
         assert_eq!(update.p_term_code, None);
-        assert_eq!(update.is_inventory_adjust, false);
+        assert!(!update.is_inventory_adjust);
         let item = Item {
             item_code: 1,
             item_name: update.item_name,

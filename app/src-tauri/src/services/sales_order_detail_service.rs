@@ -1,3 +1,5 @@
+use crate::models::audit_log::{AuditAction, AuditContext, AuditEntity};
+use crate::services::audit_service::AuditTransaction;
 use anyhow::Context;
 use deadpool_tiberius::Pool;
 use tiberius::Row;
@@ -14,14 +16,14 @@ fn sales_order_detail_from_row(row: Row) -> anyhow::Result<SalesOrderDetail> {
             .context("Unexpected NULL value for SalesOrderDetail Id")?,
         sales_order_id: row.try_get::<i32, _>("SalesOrderId")?,
         quantity: row
-            .try_get::<i32, _>("Quantity")?
+            .try_get::<f64, _>("Quantity")?
             .context("Unexpected NULL value for SalesOrderDetail Quantity")?,
         item_code: row.try_get::<i32, _>("ItemCode")?,
         unit_price: row
             .try_get::<f64, _>("UnitPrice")?
             .context("Unexpected NULL value for SalesOrderDetail UnitPrice")?,
         amount: row.try_get::<f64, _>("Amount")?,
-        invoiced: row.try_get::<i32, _>("Invoiced")?,
+        invoiced: row.try_get::<f64, _>("Invoiced")?,
         is_closed: row
             .try_get::<bool, _>("isClosed")?
             .context("Unexpected NULL value for SalesOrderDetail isClosed")?,
@@ -44,13 +46,228 @@ fn sales_order_detail_from_row(row: Row) -> anyhow::Result<SalesOrderDetail> {
 
 pub async fn add_sales_order_detail(
     pool: &Pool,
+    audit: &AuditContext,
     sales_order_detail: NewSalesOrderDetail,
 ) -> anyhow::Result<SalesOrderDetail> {
+    let mut transaction = AuditTransaction::begin(
+        pool,
+        audit,
+        AuditAction::Create,
+        AuditEntity::SalesOrderDetails,
+        None,
+    )
+    .await?;
+    let result = insert_sales_order_detail(transaction.client(), sales_order_detail).await;
+
+    transaction
+        .finish(pool, result, |value| Some(value.id))
+        .await
+}
+
+pub async fn get_sales_order_detail_by_id(
+    pool: &Pool,
+    id: i32,
+) -> anyhow::Result<Option<SalesOrderDetail>> {
     let mut client = pool
         .get()
         .await
         .context("Failed to retrieve database connection.")?;
 
+    let row = client
+        .query(
+            r#"
+                SELECT
+                    Id, SalesOrderId, CAST(Quantity AS float) AS Quantity, ItemCode, UnitPrice,
+                    Amount, CAST(Invoiced AS float) AS Invoiced, isClosed, SDisc1, SDisc2,
+                    SDisc3, SDisc4, SDisc5, SDisc6, SDisc7,
+                    SDisc8, SDisc9, SDisc10, SDiscId
+                FROM dbo.SalesOrderDetails
+                WHERE Id = @P1;
+            "#,
+            &[&id],
+        )
+        .await?
+        .into_row()
+        .await?;
+
+    row.map(sales_order_detail_from_row).transpose()
+}
+
+pub async fn get_sales_order_details_by_sales_order_id(
+    pool: &Pool,
+    sales_order_id: i32,
+) -> anyhow::Result<Vec<SalesOrderDetail>> {
+    let mut client = pool
+        .get()
+        .await
+        .context("Failed to retrieve database connection.")?;
+
+    let rows = client
+        .query(
+            r#"
+                SELECT
+                    Id, SalesOrderId, CAST(Quantity AS float) AS Quantity, ItemCode, UnitPrice,
+                    Amount, CAST(Invoiced AS float) AS Invoiced, isClosed, SDisc1, SDisc2,
+                    SDisc3, SDisc4, SDisc5, SDisc6, SDisc7,
+                    SDisc8, SDisc9, SDisc10, SDiscId
+                FROM dbo.SalesOrderDetails
+                WHERE SalesOrderId = @P1
+                ORDER BY Id;
+            "#,
+            &[&sales_order_id],
+        )
+        .await?
+        .into_first_result()
+        .await?;
+
+    rows.into_iter().map(sales_order_detail_from_row).collect()
+}
+
+pub async fn get_all_sales_order_details(pool: &Pool) -> anyhow::Result<Vec<SalesOrderDetail>> {
+    let mut client = pool
+        .get()
+        .await
+        .context("Failed to retrieve database connection.")?;
+
+    let rows = client
+        .query(
+            r#"
+                SELECT
+                    Id, SalesOrderId, CAST(Quantity AS float) AS Quantity, ItemCode, UnitPrice,
+                    Amount, CAST(Invoiced AS float) AS Invoiced, isClosed, SDisc1, SDisc2,
+                    SDisc3, SDisc4, SDisc5, SDisc6, SDisc7,
+                    SDisc8, SDisc9, SDisc10, SDiscId
+                FROM dbo.SalesOrderDetails
+                ORDER BY Id;
+            "#,
+            &[],
+        )
+        .await?
+        .into_first_result()
+        .await?;
+
+    rows.into_iter().map(sales_order_detail_from_row).collect()
+}
+
+pub async fn update_sales_order_detail(
+    pool: &Pool,
+    audit: &AuditContext,
+    id: i32,
+    sales_order_detail: UpdateSalesOrderDetail,
+) -> anyhow::Result<Option<SalesOrderDetail>> {
+    let mut transaction = AuditTransaction::begin(
+        pool,
+        audit,
+        AuditAction::Update,
+        AuditEntity::SalesOrderDetails,
+        Some(id),
+    )
+    .await?;
+    let result = Box::pin(async {
+        let client = transaction.client();
+        super::sales_order_entry_service::validate_quantity_for_item(client, sales_order_detail.item_code, sales_order_detail.quantity, sales_order_detail.invoiced).await?;
+
+        super::sales_order_entry_service::validate_quantity_for_item(client, sales_order_detail.item_code, sales_order_detail.quantity, sales_order_detail.invoiced).await?;
+
+
+
+    let row = client
+        .query(
+            r#"
+                UPDATE dbo.SalesOrderDetails
+                SET
+                    SalesOrderId = @P1,
+                    Quantity = @P2,
+                    ItemCode = @P3,
+                    UnitPrice = @P4,
+                    Amount = @P5,
+                    Invoiced = @P6,
+                    isClosed = @P7,
+                    SDisc1 = @P8,
+                    SDisc2 = @P9,
+                    SDisc3 = @P10,
+                    SDisc4 = @P11,
+                    SDisc5 = @P12,
+                    SDisc6 = @P13,
+                    SDisc7 = @P14,
+                    SDisc8 = @P15,
+                    SDisc9 = @P16,
+                    SDisc10 = @P17,
+                    SDiscId = @P18
+                OUTPUT
+                    INSERTED.Id, INSERTED.SalesOrderId, CAST(INSERTED.Quantity AS float) AS Quantity, INSERTED.ItemCode, INSERTED.UnitPrice,
+                    INSERTED.Amount, CAST(INSERTED.Invoiced AS float) AS Invoiced, INSERTED.isClosed, INSERTED.SDisc1, INSERTED.SDisc2,
+                    INSERTED.SDisc3, INSERTED.SDisc4, INSERTED.SDisc5, INSERTED.SDisc6, INSERTED.SDisc7,
+                    INSERTED.SDisc8, INSERTED.SDisc9, INSERTED.SDisc10, INSERTED.SDiscId
+                WHERE Id = @P19;
+            "#,
+            &[
+                &sales_order_detail.sales_order_id,
+                &sales_order_detail.quantity,
+                &sales_order_detail.item_code,
+                &sales_order_detail.unit_price,
+                &sales_order_detail.amount,
+                &sales_order_detail.invoiced,
+                &sales_order_detail.is_closed,
+                &sales_order_detail.s_disc1,
+                &sales_order_detail.s_disc2,
+                &sales_order_detail.s_disc3,
+                &sales_order_detail.s_disc4,
+                &sales_order_detail.s_disc5,
+                &sales_order_detail.s_disc6,
+                &sales_order_detail.s_disc7,
+                &sales_order_detail.s_disc8,
+                &sales_order_detail.s_disc9,
+                &sales_order_detail.s_disc10,
+                &sales_order_detail.s_disc_id,
+                &id,
+            ],
+        )
+        .await?
+        .into_row()
+        .await?;
+
+    row.map(sales_order_detail_from_row).transpose()
+
+    }).await;
+    transaction
+        .finish(pool, result, |value| value.as_ref().map(|record| record.id))
+        .await
+}
+
+pub async fn delete_sales_order_detail_by_id(
+    pool: &Pool,
+    audit: &AuditContext,
+    id: i32,
+) -> anyhow::Result<bool> {
+    let mut transaction = AuditTransaction::begin(
+        pool,
+        audit,
+        AuditAction::Delete,
+        AuditEntity::SalesOrderDetails,
+        Some(id),
+    )
+    .await?;
+    let result = Box::pin(async {
+        let client = transaction.client();
+
+        let result = client
+            .execute("DELETE FROM dbo.SalesOrderDetails WHERE Id = @P1;", &[&id])
+            .await
+            .context("Failed to delete sales order detail.")?;
+
+        Ok(result.total() > 0)
+    })
+    .await;
+    transaction
+        .finish(pool, result, |deleted| deleted.then_some(id))
+        .await
+}
+
+pub(super) async fn insert_sales_order_detail(
+    client: &mut deadpool_tiberius::Client,
+    sales_order_detail: crate::models::sales_order_detail::NewSalesOrderDetail,
+) -> anyhow::Result<SalesOrderDetail> {
     let row = client
         .query(
             r#"
@@ -61,8 +278,8 @@ pub async fn add_sales_order_detail(
                     SDisc9, SDisc10, SDiscId
                 )
                 OUTPUT
-                    INSERTED.Id, INSERTED.SalesOrderId, INSERTED.Quantity, INSERTED.ItemCode, INSERTED.UnitPrice,
-                    INSERTED.Amount, INSERTED.Invoiced, INSERTED.isClosed, INSERTED.SDisc1, INSERTED.SDisc2,
+                    INSERTED.Id, INSERTED.SalesOrderId, CAST(INSERTED.Quantity AS float) AS Quantity, INSERTED.ItemCode, INSERTED.UnitPrice,
+                    INSERTED.Amount, CAST(INSERTED.Invoiced AS float) AS Invoiced, INSERTED.isClosed, INSERTED.SDisc1, INSERTED.SDisc2,
                     INSERTED.SDisc3, INSERTED.SDisc4, INSERTED.SDisc5, INSERTED.SDisc6, INSERTED.SDisc7,
                     INSERTED.SDisc8, INSERTED.SDisc9, INSERTED.SDisc10, INSERTED.SDiscId
                 VALUES (
@@ -97,142 +314,4 @@ pub async fn add_sales_order_detail(
         .context("SalesOrderDetail inserted, but no record is returned")?;
 
     sales_order_detail_from_row(row)
-}
-
-pub async fn get_sales_order_detail_by_id(
-    pool: &Pool,
-    id: i32,
-) -> anyhow::Result<Option<SalesOrderDetail>> {
-    let mut client = pool
-        .get()
-        .await
-        .context("Failed to retrieve database connection.")?;
-
-    let row = client
-        .query(
-            r#"
-                SELECT
-                    Id, SalesOrderId, Quantity, ItemCode, UnitPrice,
-                    Amount, Invoiced, isClosed, SDisc1, SDisc2,
-                    SDisc3, SDisc4, SDisc5, SDisc6, SDisc7,
-                    SDisc8, SDisc9, SDisc10, SDiscId
-                FROM dbo.SalesOrderDetails
-                WHERE Id = @P1;
-            "#,
-            &[&id],
-        )
-        .await?
-        .into_row()
-        .await?;
-
-    row.map(sales_order_detail_from_row).transpose()
-}
-
-pub async fn get_all_sales_order_details(pool: &Pool) -> anyhow::Result<Vec<SalesOrderDetail>> {
-    let mut client = pool
-        .get()
-        .await
-        .context("Failed to retrieve database connection.")?;
-
-    let rows = client
-        .query(
-            r#"
-                SELECT
-                    Id, SalesOrderId, Quantity, ItemCode, UnitPrice,
-                    Amount, Invoiced, isClosed, SDisc1, SDisc2,
-                    SDisc3, SDisc4, SDisc5, SDisc6, SDisc7,
-                    SDisc8, SDisc9, SDisc10, SDiscId
-                FROM dbo.SalesOrderDetails
-                ORDER BY Id;
-            "#,
-            &[],
-        )
-        .await?
-        .into_first_result()
-        .await?;
-
-    rows.into_iter().map(sales_order_detail_from_row).collect()
-}
-
-pub async fn update_sales_order_detail(
-    pool: &Pool,
-    id: i32,
-    sales_order_detail: UpdateSalesOrderDetail,
-) -> anyhow::Result<Option<SalesOrderDetail>> {
-    let mut client = pool
-        .get()
-        .await
-        .context("Failed to retrieve database connection.")?;
-
-    let row = client
-        .query(
-            r#"
-                UPDATE dbo.SalesOrderDetails
-                SET
-                    SalesOrderId = @P1,
-                    Quantity = @P2,
-                    ItemCode = @P3,
-                    UnitPrice = @P4,
-                    Amount = @P5,
-                    Invoiced = @P6,
-                    isClosed = @P7,
-                    SDisc1 = @P8,
-                    SDisc2 = @P9,
-                    SDisc3 = @P10,
-                    SDisc4 = @P11,
-                    SDisc5 = @P12,
-                    SDisc6 = @P13,
-                    SDisc7 = @P14,
-                    SDisc8 = @P15,
-                    SDisc9 = @P16,
-                    SDisc10 = @P17,
-                    SDiscId = @P18
-                OUTPUT
-                    INSERTED.Id, INSERTED.SalesOrderId, INSERTED.Quantity, INSERTED.ItemCode, INSERTED.UnitPrice,
-                    INSERTED.Amount, INSERTED.Invoiced, INSERTED.isClosed, INSERTED.SDisc1, INSERTED.SDisc2,
-                    INSERTED.SDisc3, INSERTED.SDisc4, INSERTED.SDisc5, INSERTED.SDisc6, INSERTED.SDisc7,
-                    INSERTED.SDisc8, INSERTED.SDisc9, INSERTED.SDisc10, INSERTED.SDiscId
-                WHERE Id = @P19;
-            "#,
-            &[
-                &sales_order_detail.sales_order_id,
-                &sales_order_detail.quantity,
-                &sales_order_detail.item_code,
-                &sales_order_detail.unit_price,
-                &sales_order_detail.amount,
-                &sales_order_detail.invoiced,
-                &sales_order_detail.is_closed,
-                &sales_order_detail.s_disc1,
-                &sales_order_detail.s_disc2,
-                &sales_order_detail.s_disc3,
-                &sales_order_detail.s_disc4,
-                &sales_order_detail.s_disc5,
-                &sales_order_detail.s_disc6,
-                &sales_order_detail.s_disc7,
-                &sales_order_detail.s_disc8,
-                &sales_order_detail.s_disc9,
-                &sales_order_detail.s_disc10,
-                &sales_order_detail.s_disc_id,
-                &id,
-            ],
-        )
-        .await?
-        .into_row()
-        .await?;
-
-    row.map(sales_order_detail_from_row).transpose()
-}
-
-pub async fn delete_sales_order_detail_by_id(pool: &Pool, id: i32) -> anyhow::Result<bool> {
-    let mut client = pool
-        .get()
-        .await
-        .context("Failed to retrieve database connection.")?;
-
-    let result = client
-        .execute("DELETE FROM dbo.SalesOrderDetails WHERE Id = @P1;", &[&id])
-        .await
-        .context("Failed to delete sales order detail.")?;
-
-    Ok(result.total() > 0)
 }
