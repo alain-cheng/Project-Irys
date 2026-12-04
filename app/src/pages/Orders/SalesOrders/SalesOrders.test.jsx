@@ -121,11 +121,11 @@ describe("SalesOrders Main Table", () => {
         ])
         const rows = table.getAllByRole("row").slice(1)
         expect(rows).toHaveLength(2)
-        expect(within(rows[0]).getAllByRole("cell").map(cell => cell.textContent)).toEqual([
+        expect(within(rows[1]).getAllByRole("cell").map(cell => cell.textContent)).toEqual([
             "2001", "2026-11-17", "1001", "POSTED", "5450.00", "2", "PO-2026-001", "4",
             "5", "6", "7", "Database sales order", "Deliver in the morning",
         ])
-        expect(within(rows[1]).getAllByRole("cell").map(cell => cell.textContent)).toEqual([
+        expect(within(rows[0]).getAllByRole("cell").map(cell => cell.textContent)).toEqual([
             "2002", "2026-11-16", "1002", "UNSPECIFIED", "0.00", "-", "-", "-", "-", "-", "-", "-", "-",
         ])
         const customerFilter = screen.getByRole("combobox", { name: /^Customer:?$/ })
@@ -569,7 +569,7 @@ describe("SalesOrders Main Table", () => {
         await waitFor(() => expect(filter).toBeEnabled())
         expect(filter).toHaveValue("")
         expect(within(filter).getAllByRole("option").map(option => option.textContent)).toEqual([
-            "All statuses", "UNSPECIFIED", "CLOSED", "OPEN", "POSTED", "CANCEL",
+            "All", "UNSPECIFIED", "CLOSED", "OPEN", "POSTED", "CANCEL",
         ])
         const table = within(screen.getByRole("table", { name: "Sales orders", exact: true }))
         expect(table.getAllByRole("row")).toHaveLength(6)
@@ -674,7 +674,7 @@ describe("SalesOrders Main Table", () => {
         renderSalesOrders()
         await screen.findByText("Acme two")
         expect(screen.getByRole("combobox", { name: "Sort by" })).toHaveValue("id")
-        expect(screen.getByRole("combobox", { name: "Sort direction" })).toHaveValue("asc")
+        expect(screen.getByRole("combobox", { name: "Sort direction" })).toHaveValue("desc")
         await user.selectOptions(screen.getByRole("combobox", { name: "Sort direction" }), "desc")
         await user.type(screen.getByRole("combobox", { name: /^Customer:?$/ }), "1001")
         const table = within(screen.getByRole("table", { name: "Sales orders", exact: true }))

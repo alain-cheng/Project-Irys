@@ -31,12 +31,13 @@ function SalesOrders () {
     const [customerReloadKey, setCustomerReloadKey] = useState(0)
     const [customerId, setCustomerId] = useState(null)
     const [sortField, setSortField] = useState("id")
-    const [sortDirection, setSortDirection] = useState("asc")
+    const [sortDirection, setSortDirection] = useState("desc")
     const [orderStatusId, setOrderStatusId] = useState("")
     const [orderStatuses, setOrderStatuses] = useState([])
     const [statusesLoading, setStatusesLoading] = useState(true)
     const [statusesError, setStatusesError] = useState(null)
     const [statusReloadKey, setStatusReloadKey] = useState(0)
+    const [mainTableMaxHeight, setMainTableMaxHeight] = useState(50)
 
     const selectedSalesOrder = salesOrdersView.find(order => order.id === selectedSalesOrderId)
     const filteredSalesOrders = salesOrdersView.filter(order =>
@@ -221,7 +222,7 @@ function SalesOrders () {
             </div>
 
             {/* Filter Controls */}
-            <div className="flex flex-row gap-5 p-2 border border-border-soft rounded-lg bg-background">
+            <div className="flex flex-row items-start gap-5 p-2 border border-border-soft rounded-lg bg-background">
                 <CustomerCombobox 
                     customers={customers} 
                     loading={customersLoading}
@@ -229,13 +230,14 @@ function SalesOrders () {
                     onSelect={handleCustomerFilter} 
                 />
 
-                <div className="flex flex-row flex-wrap items-end gap-3">
+                {/* Sorters */}
+                <div className="flex flex-row flex-wrap items-start gap-3">
                     <div className="flex flex-col gap-1">
-                        <label htmlFor="sales-order-status" className="text-sm font-semibold">Order status</label>
+                        <label htmlFor="sales-order-status" className="text-xs font-semibold">Order status</label>
                         <select id="sales-order-status" value={orderStatusId}
                             disabled={statusesLoading || statusesError !== null}
                             onChange={event => handleStatusFilter(event.target.value)}
-                            className="rounded-lg border border-border-soft bg-background px-3 py-2 outline-none focus:ring-2 focus:ring-accent-soft disabled:opacity-50">
+                            className="h-9 rounded-lg border border-border-soft bg-background px-3 py-2 outline-none focus:ring-2 focus:ring-accent-soft disabled:opacity-50 text-xs">
                             <option value="">{statusesLoading ? "Loading statuses..." : "All"}</option>
                             {orderStatuses.map(status => (
                                 <option key={status.id} value={status.id}>{status.statusName}</option>
@@ -243,23 +245,35 @@ function SalesOrders () {
                         </select>
                     </div>
                     <div className="flex flex-col gap-1">
-                        <label htmlFor="sales-order-sort-field" className="text-sm font-semibold">Sort by</label>
+                        <label htmlFor="sales-order-sort-field" className="text-xs font-semibold">Sort by</label>
                         <select id="sales-order-sort-field" value={sortField}
                             onChange={event => setSortField(event.target.value)}
-                            className="rounded-lg border border-border-soft bg-background px-3 py-2 outline-none focus:ring-2 focus:ring-accent-soft">
+                            className="h-9 rounded-lg border border-border-soft bg-background px-3 py-2 outline-none focus:ring-2 focus:ring-accent-soft text-xs">
                             <option value="id">Order Number</option>
                             <option value="orderDate">Order Date</option>
                         </select>
                     </div>
                     <div className="flex flex-col gap-1">
-                        <label htmlFor="sales-order-sort-direction" className="text-sm font-semibold">Sort direction</label>
+                        <label htmlFor="sales-order-sort-direction" className="text-xs font-semibold">Sort direction</label>
                         <select id="sales-order-sort-direction" value={sortDirection}
                             onChange={event => setSortDirection(event.target.value)}
-                            className="rounded-lg border border-border-soft bg-background px-3 py-2 outline-none focus:ring-2 focus:ring-accent-soft">
+                            className="h-9 rounded-lg border border-border-soft bg-background px-3 py-2 outline-none focus:ring-2 focus:ring-accent-soft text-xs">
                             <option value="asc">Ascending</option>
                             <option value="desc">Descending</option>
                         </select>
                     </div>
+                </div>
+                            
+                {/* Table UI Control */}
+                <div className="flex flex-col gap-1">
+                    <div className="flex items-center justify-between gap-3 text-xs">
+                        <label htmlFor="sales-order-table-height" className="font-semibold text-xs">Table Height</label>
+                        <span>{mainTableMaxHeight}</span>
+                    </div>
+                    <input id="sales-order-table-height" type="range" min={25} max={100} step={1}
+                        value={mainTableMaxHeight}
+                        onChange={event => setMainTableMaxHeight(Number(event.target.value))}
+                        className="h-9 cursor-pointer accent-accent" />
                 </div>
 
                 {statusesError && <div>
@@ -287,7 +301,7 @@ function SalesOrders () {
 
             {/* Main Table */}
             <div className="min-h-0 overflow-auto rounded-lg border border-border-soft">
-                <div className="w-full max-h-50">
+                <div className="w-full" style={{ maxHeight: `calc(var(--spacing, 0.25rem) * ${mainTableMaxHeight})` }}>
                     <table aria-label="Sales orders" className="min-w-full">
 
                         <thead className="sticky top-0 z-10  border">

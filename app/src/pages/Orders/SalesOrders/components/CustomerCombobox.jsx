@@ -64,9 +64,9 @@ export default function CustomerCombobox({ customers, disabled, loading, onSelec
 
     return (
         <div className="flex flex-1 flex-col gap-1">
-            <label htmlFor={id} className="text-sm font-semibold">Customer</label>
+            <label htmlFor={id} className="text-xs font-semibold">Customer</label>
             <div className="relative">
-                <div className="flex items-center gap-2 rounded-lg border border-border-soft bg-background px-2 focus-within:ring-2 focus-within:ring-accent-soft">
+                <div className="flex h-9 items-center gap-2 rounded-lg border border-border-soft bg-background px-2 focus-within:ring-2 focus-within:ring-accent-soft">
                     <Search size={20} aria-hidden="true" className="shrink-0 text-gray-500" />
                     <input
                         ref={input} id={id} type="text" role="combobox" autoComplete="off"
@@ -78,7 +78,7 @@ export default function CustomerCombobox({ customers, disabled, loading, onSelec
                         onChange={event => updateQuery(event.target.value)}
                         onFocus={() => setOpen(true)} onClick={() => setOpen(true)}
                         onBlur={() => { setOpen(false); setActiveIndex(-1) }} onKeyDown={handleKeyDown}
-                        className="min-w-0 flex-1 bg-transparent py-2 outline-none disabled:cursor-not-allowed disabled:opacity-50"
+                        className="min-w-0 flex-1 bg-transparent py-2 outline-none disabled:cursor-not-allowed disabled:opacity-50 text-xs"
                     />
                     {query && <button type="button" aria-label="Clear customer filter" disabled={disabled}
                         onClick={() => { updateQuery(""); input.current?.focus() }}
