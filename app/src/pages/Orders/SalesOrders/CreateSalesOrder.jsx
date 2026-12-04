@@ -2,7 +2,7 @@ import { useEffect, useState } from "react"
 import { useNavigate } from "react-router-dom"
 import { invoke } from "@tauri-apps/api/core"
 import { Plus, Trash2 } from "lucide-react"
-import { formatCents, lineAmountCents, localToday, priceCents, quantityError } from "./salesOrderEntryUtils"
+import { formatCents, lineAmountCents, localToday, priceCents, quantityError } from "./utils/salesOrderEntryUtils"
 
 const inputClass = "rounded-lg border border-border-soft bg-background px-3 py-2 outline-none focus:border-accent-strong focus:ring-2 focus:ring-accent-soft disabled:opacity-60"
 const buttonClass = "cursor-pointer rounded-lg border border-border-soft px-3 py-2 hover:bg-accent-soft disabled:cursor-not-allowed disabled:opacity-50"

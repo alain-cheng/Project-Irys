@@ -63,8 +63,8 @@ export default function CustomerCombobox({ customers, disabled, loading, onSelec
     }
 
     return (
-        <div className="flex max-w-sm flex-col gap-1">
-            <label htmlFor={id} className="text-sm font-semibold">Customer:</label>
+        <div className="flex flex-1 flex-col gap-1">
+            <label htmlFor={id} className="text-sm font-semibold">Customer</label>
             <div className="relative">
                 <div className="flex items-center gap-2 rounded-lg border border-border-soft bg-background px-2 focus-within:ring-2 focus-within:ring-accent-soft">
                     <Search size={20} aria-hidden="true" className="shrink-0 text-gray-500" />
@@ -74,7 +74,7 @@ export default function CustomerCombobox({ customers, disabled, loading, onSelec
                         aria-controls={`${id}-options`} aria-describedby={`${id}-help`} aria-busy={loading}
                         aria-activedescendant={expanded && matches[activeIndex] ? `${id}-customer-${matches[activeIndex].id}` : undefined}
                         value={query} disabled={disabled}
-                        placeholder={loading ? "Loading customers..." : "Search by name or customer ID"}
+                        placeholder={loading ? "Loading customers..." : "Search by name or ID"}
                         onChange={event => updateQuery(event.target.value)}
                         onFocus={() => setOpen(true)} onClick={() => setOpen(true)}
                         onBlur={() => { setOpen(false); setActiveIndex(-1) }} onKeyDown={handleKeyDown}

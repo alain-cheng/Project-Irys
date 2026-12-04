@@ -30,6 +30,7 @@ const mockStatuses = {
     1: { id: 1, statusName: "CLOSED" },
     2: { id: 2, statusName: "OPEN" },
     3: { id: 3, statusName: "POSTED" },
+    4: { id: 4, statusName: "CANCEL" },
 }
 
 const mockDetail = {
@@ -61,6 +62,7 @@ function mockBackend(orders, detailsByOrder = {}, itemsByCode = mockItems, custo
     invoke.mockImplementation((command, args) => {
         if (command === "get_all_sales_orders") return Promise.resolve(orders)
         if (command === "get_all_customers") return Promise.resolve(customers)
+        if (command === "get_all_order_statuses") return Promise.resolve(Object.values(mockStatuses))
         if (command === "get_sales_order_by_id") return Promise.resolve(orders.find(order => order.id === args.id) ?? null)
         if (command === "get_order_status_by_id") return Promise.resolve(mockStatuses[args.id] ?? null)
         if (command === "get_sales_order_details_by_sales_order_id") {
@@ -109,9 +111,9 @@ describe("SalesOrders Main Table", () => {
         ])
         renderSalesOrders()
         await screen.findByText("Database sales order")
-        await screen.findByText("POSTED")
-        await screen.findByText("UNSPECIFIED")
         const table = within(screen.getByRole("table", { name: "Sales orders", exact: true }))
+        await table.findByText("POSTED")
+        await table.findByText("UNSPECIFIED")
         expect(table.getAllByRole("columnheader").map(header => header.textContent)).toEqual([
             "Order Number", "Order Date", "Customer ID", "Order Status", "Total",
             "Salesman ID", "PO Number", "Term Code", "Shipper ID", "User ID", "Employee ID",
@@ -126,7 +128,7 @@ describe("SalesOrders Main Table", () => {
         expect(within(rows[1]).getAllByRole("cell").map(cell => cell.textContent)).toEqual([
             "2002", "2026-11-16", "1002", "UNSPECIFIED", "0.00", "-", "-", "-", "-", "-", "-", "-", "-",
         ])
-        const customerFilter = screen.getByRole("combobox", { name: "Customer:" })
+        const customerFilter = screen.getByRole("combobox", { name: /^Customer:?$/ })
         expect(customerFilter).toBeEnabled()
         expect(customerFilter).toHaveValue("")
         expect(invoke).toHaveBeenCalledWith("get_all_customers")
@@ -148,7 +150,7 @@ describe("SalesOrders Main Table", () => {
         expect(cell.closest("tr")).not.toHaveClass("bg-yellow-200")
         expect(screen.queryByText("Unexpected detail navigation")).not.toBeInTheDocument()
         expect(invoke).toHaveBeenCalledWith("get_order_status_by_id", { id: 3 })
-        expect(invoke).toHaveBeenCalledTimes(4)
+        expect(invoke).toHaveBeenCalledTimes(5)
     })
 
     test("Shows an empty state when the database has no sales orders", async () => {
@@ -174,10 +176,11 @@ describe("SalesOrders Main Table", () => {
             { ...mockSalesOrder, id: 2005, orderStatusId: 1 },
         ])
         renderSalesOrders()
-        expect(await screen.findByText("OPEN")).toHaveClass("bg-green-500")
-        expect(await screen.findByText("CLOSED")).toHaveClass("bg-red-500")
-        expect(await screen.findByText("UNSPECIFIED")).toHaveClass("bg-gray-300")
-        const postedLabels = await screen.findAllByText("POSTED")
+        const table = within(screen.getByRole("table", { name: "Sales orders", exact: true }))
+        expect(await table.findByText("OPEN")).toHaveClass("bg-green-500")
+        expect(await table.findByText("CLOSED")).toHaveClass("bg-red-500")
+        expect(await table.findByText("UNSPECIFIED")).toHaveClass("bg-gray-300")
+        const postedLabels = await table.findAllByText("POSTED")
         expect(postedLabels).toHaveLength(2)
         postedLabels.forEach(label => expect(label).toHaveClass("bg-yellow-200"))
         const lookups = invoke.mock.calls.filter(([command]) => command === "get_order_status_by_id")
@@ -198,6 +201,7 @@ describe("SalesOrders Main Table", () => {
     test("Preserves all rows when a status is missing or its lookup fails", async () => {
         invoke.mockImplementation((command, args) => {
             if (command === "get_all_customers") return Promise.resolve(mockCustomers)
+            if (command === "get_all_order_statuses") return Promise.resolve(Object.values(mockStatuses))
             if (command === "get_all_sales_orders") return Promise.resolve([
                 mockSalesOrder,
                 { ...mockSalesOrder, id: 2002, orderStatusId: 2 },
@@ -209,8 +213,8 @@ describe("SalesOrders Main Table", () => {
         renderSalesOrders()
         expect(await screen.findByText("Unavailable (#3)")).toHaveClass("bg-gray-300")
         expect(await screen.findByText("Unknown (#99)")).toHaveClass("bg-gray-300")
-        expect(await screen.findByText("OPEN")).toHaveClass("bg-green-500")
         const table = within(screen.getByRole("table", { name: "Sales orders", exact: true }))
+        expect(await table.findByText("OPEN")).toHaveClass("bg-green-500")
         expect(table.getAllByRole("row")).toHaveLength(4)
         expect(screen.queryByRole("alert")).not.toBeInTheDocument()
     })
@@ -399,7 +403,7 @@ describe("SalesOrders Main Table", () => {
         mockBackend([mockSalesOrder, { ...mockSalesOrder, id: 2002, customerId: 1002, remarks: "North order" }])
         renderSalesOrders()
         await screen.findByText("Database sales order")
-        const search = screen.getByRole("combobox", { name: "Customer:" })
+        const search = screen.getByRole("combobox", { name: /^Customer:?$/ })
         await user.type(search, "acme")
         expect(screen.getByRole("option", { name: "Acme Hardware (#1001)" })).toBeInTheDocument()
         expect(screen.getByRole("option", { name: "Acme Electrical (#1003)" })).toBeInTheDocument()
@@ -420,14 +424,14 @@ describe("SalesOrders Main Table", () => {
         ])
         renderSalesOrders()
         await screen.findByText("North order")
-        await user.type(screen.getByRole("combobox", { name: "Customer:" }), "1002")
+        await user.type(screen.getByRole("combobox", { name: /^Customer:?$/ }), "1002")
         expect(screen.getByText("North order")).toBeInTheDocument()
         expect(screen.queryByText("Database sales order")).not.toBeInTheDocument()
         expect(screen.queryByText("Unassigned order")).not.toBeInTheDocument()
         await user.click(screen.getByRole("button", { name: "Clear customer filter" }))
         expect(screen.getByText("Database sales order")).toBeInTheDocument()
         expect(screen.getByText("Unassigned order")).toBeInTheDocument()
-        expect(screen.getByRole("combobox", { name: "Customer:" })).toHaveValue("")
+        expect(screen.getByRole("combobox", { name: /^Customer:?$/ })).toHaveValue("")
     })
 
     test("accepts a clicked suggestion for a partially typed customer name", async () => {
@@ -435,7 +439,7 @@ describe("SalesOrders Main Table", () => {
         mockBackend([mockSalesOrder, { ...mockSalesOrder, id: 2002, customerId: 1002, remarks: "North order" }])
         renderSalesOrders()
         await screen.findByText("North order")
-        const search = screen.getByRole("combobox", { name: "Customer:" })
+        const search = screen.getByRole("combobox", { name: /^Customer:?$/ })
         await user.type(search, "nor")
         await user.click(screen.getByRole("option", { name: "North Supplies (#1002)" }))
         expect(search).toHaveValue("North Supplies (#1002)")
@@ -452,7 +456,7 @@ describe("SalesOrders Main Table", () => {
         mockBackend([mockSalesOrder, { ...mockSalesOrder, id: 2002, customerId: 1002, remarks: "North order" }])
         renderSalesOrders()
         await screen.findByText("North order")
-        const search = screen.getByRole("combobox", { name: "Customer:" })
+        const search = screen.getByRole("combobox", { name: /^Customer:?$/ })
         await user.type(search, "North")
         await user.keyboard("{ArrowDown}")
         expect(search).toHaveAttribute("aria-activedescendant", screen.getByRole("option", { name: "North Supplies (#1002)" }).id)
@@ -471,7 +475,7 @@ describe("SalesOrders Main Table", () => {
             [{ id: 1001, companyName: "Same Company" }, { id: 1002, companyName: "Same Company" }])
         renderSalesOrders()
         await screen.findByText("Second branch order")
-        await user.type(screen.getByRole("combobox", { name: "Customer:" }), "Same Company")
+        await user.type(screen.getByRole("combobox", { name: /^Customer:?$/ }), "Same Company")
         expect(screen.getByText("Database sales order")).toBeInTheDocument()
         expect(screen.getByText("Second branch order")).toBeInTheDocument()
         await user.click(screen.getByRole("option", { name: "Same Company (#1002)" }))
@@ -484,7 +488,7 @@ describe("SalesOrders Main Table", () => {
         mockBackend([mockSalesOrder])
         renderSalesOrders()
         await screen.findByText("Database sales order")
-        const search = screen.getByRole("combobox", { name: "Customer:" })
+        const search = screen.getByRole("combobox", { name: /^Customer:?$/ })
         await user.type(search, "1003")
         expect(screen.getByText("No sales orders found for this customer.")).toBeInTheDocument()
         await user.clear(search)
@@ -506,7 +510,7 @@ describe("SalesOrders Main Table", () => {
         renderSalesOrders()
         await user.click(await screen.findByText("Database sales order"))
         expect(screen.getByRole("status")).toHaveTextContent("Loading sales order details...")
-        await user.type(screen.getByRole("combobox", { name: "Customer:" }), "1002")
+        await user.type(screen.getByRole("combobox", { name: /^Customer:?$/ }), "1002")
         expect(screen.getByText("Select a sales order to view its items.")).toBeInTheDocument()
         await act(async () => { finishDetails([mockDetail]) })
         expect(screen.queryByText("Database Drill")).not.toBeInTheDocument()
@@ -530,10 +534,10 @@ describe("SalesOrders Main Table", () => {
         renderSalesOrders()
         expect(await screen.findByText("Database sales order")).toBeInTheDocument()
         expect(screen.getByRole("alert")).toHaveTextContent("Customer search unavailable")
-        expect(screen.getByRole("combobox", { name: "Customer:" })).toBeDisabled()
+        expect(screen.getByRole("combobox", { name: /^Customer:?$/ })).toBeDisabled()
         await user.click(screen.getByRole("button", { name: "Retry customer search" }))
-        await waitFor(() => expect(screen.getByRole("combobox", { name: "Customer:" })).toBeEnabled())
-        await user.type(screen.getByRole("combobox", { name: "Customer:" }), "1001")
+        await waitFor(() => expect(screen.getByRole("combobox", { name: /^Customer:?$/ })).toBeEnabled())
+        await user.type(screen.getByRole("combobox", { name: /^Customer:?$/ }), "1001")
         expect(screen.getByText("Database sales order")).toBeInTheDocument()
         expect(screen.queryByRole("alert")).not.toBeInTheDocument()
         expect(invoke.mock.calls.filter(([command]) => command === "get_all_sales_orders")).toHaveLength(1)
@@ -545,14 +549,158 @@ describe("SalesOrders Main Table", () => {
             [{ id: 1001, companyName: "Acme Hardware" }, { id: 1002, companyName: "Acme Hardware Annex" }])
         renderSalesOrders()
         await screen.findByText("Annex order")
-        const search = screen.getByRole("combobox", { name: "Customer:" })
+        const search = screen.getByRole("combobox", { name: /^Customer:?$/ })
         await user.type(search, "Acme Hardware")
-        expect(screen.getAllByRole("option")).toHaveLength(2)
+        expect(within(screen.getByRole("listbox", { name: "Customer suggestions" })).getAllByRole("option")).toHaveLength(2)
         await user.keyboard("{Enter}")
         expect(search).toHaveValue("Acme Hardware (#1001)")
         expect(search).toHaveAttribute("aria-expanded", "false")
         expect(screen.getByText("Database sales order")).toBeInTheDocument()
         expect(screen.queryByText("Annex order")).not.toBeInTheDocument()
+    })
+
+    test("filters every seeded status, including zero, and restores all orders", async () => {
+        const user = userEvent.setup()
+        mockBackend(Object.values(mockStatuses).map(status => ({
+            ...mockSalesOrder, id: 2000 + status.id, orderStatusId: status.id,
+        })))
+        renderSalesOrders()
+        const filter = screen.getByRole("combobox", { name: "Order status" })
+        await waitFor(() => expect(filter).toBeEnabled())
+        expect(filter).toHaveValue("")
+        expect(within(filter).getAllByRole("option").map(option => option.textContent)).toEqual([
+            "All statuses", "UNSPECIFIED", "CLOSED", "OPEN", "POSTED", "CANCEL",
+        ])
+        const table = within(screen.getByRole("table", { name: "Sales orders", exact: true }))
+        expect(table.getAllByRole("row")).toHaveLength(6)
+        for (const status of Object.values(mockStatuses)) {
+            await user.selectOptions(filter, String(status.id))
+            expect(table.getAllByRole("row")).toHaveLength(2)
+            expect(table.getByRole("cell", { name: String(2000 + status.id), exact: true })).toBeInTheDocument()
+        }
+        await user.selectOptions(filter, "")
+        expect(table.getAllByRole("row")).toHaveLength(6)
+        expect(invoke.mock.calls.filter(([command]) => command === "get_all_sales_orders")).toHaveLength(1)
+    })
+
+    test("combines status with customer and sorting and displays empty results", async () => {
+        const user = userEvent.setup()
+        mockBackend([
+            { ...mockSalesOrder, id: 2, orderStatusId: 2 },
+            { ...mockSalesOrder, id: 10, orderStatusId: 2 },
+            { ...mockSalesOrder, id: 20, orderStatusId: 2, customerId: 1002 },
+            { ...mockSalesOrder, id: 30, orderStatusId: 1 },
+        ])
+        renderSalesOrders()
+        await waitFor(() => expect(screen.getByRole("combobox", { name: "Order status" })).toBeEnabled())
+        await user.selectOptions(screen.getByRole("combobox", { name: "Order status" }), "2")
+        await user.type(screen.getByRole("combobox", { name: /^Customer:?$/ }), "1001")
+        await user.selectOptions(screen.getByRole("combobox", { name: "Sort direction" }), "desc")
+        const table = within(screen.getByRole("table", { name: "Sales orders", exact: true }))
+        const ids = () => table.getAllByRole("row").slice(1).map(row => within(row).getAllByRole("cell")[0].textContent)
+        expect(ids()).toEqual(["10", "2"])
+        await user.click(screen.getByRole("button", { name: "Clear customer filter" }))
+        expect(ids()).toEqual(["20", "10", "2"])
+        await user.selectOptions(screen.getByRole("combobox", { name: "Order status" }), "4")
+        expect(table.getByText("No sales orders match the selected filters.")).toBeInTheDocument()
+    })
+
+    test("clears selection and ignores pending details after changing status", async () => {
+        const user = userEvent.setup()
+        let finishDetails
+        mockBackend([mockSalesOrder], { 2001: new Promise(resolve => { finishDetails = resolve }) })
+        renderSalesOrders()
+        await user.click(await screen.findByText("Database sales order"))
+        expect(screen.getByText("Loading sales order details...")).toBeInTheDocument()
+        await user.selectOptions(screen.getByRole("combobox", { name: "Order status" }), "2")
+        await act(async () => { finishDetails([mockDetail]) })
+        expect(screen.getByText("Select a sales order to view its items.")).toBeInTheDocument()
+        expect(screen.queryByText("Database Drill")).not.toBeInTheDocument()
+        await user.selectOptions(screen.getByRole("combobox", { name: "Order status" }), "")
+        expect(screen.getByText("Database sales order").closest("tr")).not.toHaveClass("bg-yellow-200")
+    })
+
+    test("keeps orders visible if the status catalog fails and allows retry", async () => {
+        const user = userEvent.setup()
+        mockBackend([mockSalesOrder])
+        const base = invoke.getMockImplementation()
+        let attempts = 0
+        invoke.mockImplementation((command, args) => {
+            if (command === "get_all_order_statuses" && attempts++ === 0) return Promise.reject("Statuses unavailable")
+            return base(command, args)
+        })
+        renderSalesOrders()
+        expect(await screen.findByText("Database sales order")).toBeInTheDocument()
+        expect(screen.getByRole("alert")).toHaveTextContent("Status filter unavailable")
+        const filter = screen.getByRole("combobox", { name: "Order status" })
+        expect(filter).toBeDisabled()
+        await user.click(screen.getByRole("button", { name: "Retry status filter" }))
+        await waitFor(() => expect(filter).toBeEnabled())
+        await user.selectOptions(filter, "3")
+        expect(screen.getByText("Database sales order")).toBeInTheDocument()
+        expect(screen.queryByRole("alert")).not.toBeInTheDocument()
+    })
+
+    test.each([
+        ["id", "asc", [2, 3, 10]],
+        ["id", "desc", [10, 3, 2]],
+        ["orderDate", "asc", [3, 10, 2]],
+        ["orderDate", "desc", [2, 10, 3]],
+    ])("sorts by %s in %s order with numeric IDs and deterministic date ties", async (field, direction, expected) => {
+        const user = userEvent.setup()
+        const orders = [
+            { ...mockSalesOrder, id: 10, orderDate: "2026-01-05", remarks: "Earlier order ten" },
+            { ...mockSalesOrder, id: 2, orderDate: "2026-12-01", remarks: "Latest order two" },
+            { ...mockSalesOrder, id: 3, orderDate: "2026-01-05", remarks: "Earlier order three" },
+        ]
+        mockBackend(orders)
+        renderSalesOrders()
+        await screen.findByText("Latest order two")
+        await user.selectOptions(screen.getByRole("combobox", { name: "Sort by" }), field)
+        await user.selectOptions(screen.getByRole("combobox", { name: "Sort direction" }), direction)
+        const table = within(screen.getByRole("table", { name: "Sales orders", exact: true }))
+        expect(table.getAllByRole("row").slice(1).map(row => Number(within(row).getAllByRole("cell")[0].textContent))).toEqual(expected)
+        expect(orders.map(order => order.id)).toEqual([10, 2, 3])
+        expect(invoke.mock.calls.filter(([command]) => command === "get_all_sales_orders")).toHaveLength(1)
+    })
+
+    test("keeps sorting when applying and clearing the customer filter", async () => {
+        const user = userEvent.setup()
+        mockBackend([
+            { ...mockSalesOrder, id: 2, remarks: "Acme two" },
+            { ...mockSalesOrder, id: 10, customerId: 1002, remarks: "North ten" },
+            { ...mockSalesOrder, id: 3, remarks: "Acme three" },
+        ])
+        renderSalesOrders()
+        await screen.findByText("Acme two")
+        expect(screen.getByRole("combobox", { name: "Sort by" })).toHaveValue("id")
+        expect(screen.getByRole("combobox", { name: "Sort direction" })).toHaveValue("asc")
+        await user.selectOptions(screen.getByRole("combobox", { name: "Sort direction" }), "desc")
+        await user.type(screen.getByRole("combobox", { name: /^Customer:?$/ }), "1001")
+        const table = within(screen.getByRole("table", { name: "Sales orders", exact: true }))
+        const ids = () => table.getAllByRole("row").slice(1).map(row => Number(within(row).getAllByRole("cell")[0].textContent))
+        expect(ids()).toEqual([3, 2])
+        await user.click(screen.getByRole("button", { name: "Clear customer filter" }))
+        expect(ids()).toEqual([10, 3, 2])
+        expect(screen.getByRole("combobox", { name: "Sort direction" })).toHaveValue("desc")
+    })
+
+    test("preserves the selected order and loaded details while changing the sort", async () => {
+        const user = userEvent.setup()
+        mockBackend([
+            { ...mockSalesOrder, id: 2, orderDate: "2026-12-01", remarks: "Selected order" },
+            { ...mockSalesOrder, id: 10, orderDate: "2026-01-05", remarks: "Other order" },
+        ], { 2: [{ ...mockDetail, salesOrderId: 2 }] })
+        renderSalesOrders()
+        await user.click(await screen.findByText("Selected order"))
+        await screen.findByText("Database Drill")
+        await user.selectOptions(screen.getByRole("combobox", { name: "Sort by" }), "orderDate")
+        await user.selectOptions(screen.getByRole("combobox", { name: "Sort direction" }), "desc")
+        expect(screen.getByText("Selected order").closest("tr")).toHaveClass("bg-yellow-200")
+        expect(screen.getByText("Database Drill")).toBeInTheDocument()
+        expect(invoke.mock.calls.filter(([command]) => command === "get_sales_order_details_by_sales_order_id")).toHaveLength(1)
+        await user.dblClick(screen.getByText("Selected order"))
+        expect(await screen.findByText("Sales Order: 2")).toBeInTheDocument()
     })
 
 })

@@ -30,11 +30,24 @@ function SalesOrders () {
     const [customersError, setCustomersError] = useState(null)
     const [customerReloadKey, setCustomerReloadKey] = useState(0)
     const [customerId, setCustomerId] = useState(null)
+    const [sortField, setSortField] = useState("id")
+    const [sortDirection, setSortDirection] = useState("asc")
+    const [orderStatusId, setOrderStatusId] = useState("")
+    const [orderStatuses, setOrderStatuses] = useState([])
+    const [statusesLoading, setStatusesLoading] = useState(true)
+    const [statusesError, setStatusesError] = useState(null)
+    const [statusReloadKey, setStatusReloadKey] = useState(0)
 
     const selectedSalesOrder = salesOrdersView.find(order => order.id === selectedSalesOrderId)
-    const filteredSalesOrders = customerId === null
-        ? salesOrdersView
-        : salesOrdersView.filter(order => order.customerId === customerId)
+    const filteredSalesOrders = salesOrdersView.filter(order =>
+        (customerId === null || order.customerId === customerId)
+        && (orderStatusId === "" || order.orderStatusId === Number(orderStatusId)))
+    const displayedSalesOrders = [...filteredSalesOrders].sort((first, second) => {
+        const comparison = sortField === "orderDate"
+            ? first.orderDate.localeCompare(second.orderDate) || first.id - second.id
+            : first.id - second.id
+        return sortDirection === "asc" ? comparison : -comparison
+    })
 
     useEffect(() => {
         let active = true
@@ -47,13 +60,32 @@ function SalesOrders () {
         return () => { active = false }
     }, [customerReloadKey])
 
-    function handleCustomerFilter(id) {
-        if (id === customerId) return
-        setCustomerId(id)
+    useEffect(() => {
+        let active = true
+        invoke("get_all_order_statuses")
+            .then(result => { if (active) setOrderStatuses(result) })
+            .catch(error => { if (active) setStatusesError(String(error)) })
+            .finally(() => { if (active) setStatusesLoading(false) })
+        return () => { active = false }
+    }, [statusReloadKey])
+
+    function handleStatusFilter(id) {
+        if (id === orderStatusId) return
+        setOrderStatusId(id)
+        clearSelectedSalesOrder()
+    }
+
+    function clearSelectedSalesOrder() {
         setSelectedSalesOrderId(null)
         setSalesOrdersItemsView([])
         setDetailsLoading(false)
         setDetailsError(null)
+    }
+
+    function handleCustomerFilter(id) {
+        if (id === customerId) return
+        setCustomerId(id)
+        clearSelectedSalesOrder()
     }
 
     useEffect(() => {
@@ -189,9 +221,58 @@ function SalesOrders () {
             </div>
 
             {/* Filter Controls */}
-            <div className="flex flex-col gap-2 p-2 border border-border-soft rounded-lg bg-background">
-                <CustomerCombobox customers={customers} loading={customersLoading}
-                    disabled={customersLoading || customersError !== null} onSelect={handleCustomerFilter} />
+            <div className="flex flex-row gap-5 p-2 border border-border-soft rounded-lg bg-background">
+                <CustomerCombobox 
+                    customers={customers} 
+                    loading={customersLoading}
+                    disabled={customersLoading || customersError !== null} 
+                    onSelect={handleCustomerFilter} 
+                />
+
+                <div className="flex flex-row flex-wrap items-end gap-3">
+                    <div className="flex flex-col gap-1">
+                        <label htmlFor="sales-order-status" className="text-sm font-semibold">Order status</label>
+                        <select id="sales-order-status" value={orderStatusId}
+                            disabled={statusesLoading || statusesError !== null}
+                            onChange={event => handleStatusFilter(event.target.value)}
+                            className="rounded-lg border border-border-soft bg-background px-3 py-2 outline-none focus:ring-2 focus:ring-accent-soft disabled:opacity-50">
+                            <option value="">{statusesLoading ? "Loading statuses..." : "All"}</option>
+                            {orderStatuses.map(status => (
+                                <option key={status.id} value={status.id}>{status.statusName}</option>
+                            ))}
+                        </select>
+                    </div>
+                    <div className="flex flex-col gap-1">
+                        <label htmlFor="sales-order-sort-field" className="text-sm font-semibold">Sort by</label>
+                        <select id="sales-order-sort-field" value={sortField}
+                            onChange={event => setSortField(event.target.value)}
+                            className="rounded-lg border border-border-soft bg-background px-3 py-2 outline-none focus:ring-2 focus:ring-accent-soft">
+                            <option value="id">Order Number</option>
+                            <option value="orderDate">Order Date</option>
+                        </select>
+                    </div>
+                    <div className="flex flex-col gap-1">
+                        <label htmlFor="sales-order-sort-direction" className="text-sm font-semibold">Sort direction</label>
+                        <select id="sales-order-sort-direction" value={sortDirection}
+                            onChange={event => setSortDirection(event.target.value)}
+                            className="rounded-lg border border-border-soft bg-background px-3 py-2 outline-none focus:ring-2 focus:ring-accent-soft">
+                            <option value="asc">Ascending</option>
+                            <option value="desc">Descending</option>
+                        </select>
+                    </div>
+                </div>
+
+                {statusesError && <div>
+                    <p role="alert" className="text-sm text-red-700">Status filter unavailable: {statusesError}</p>
+                    <button type="button" onClick={() => {
+                        setStatusesLoading(true)
+                        setStatusesError(null)
+                        setStatusReloadKey(key => key + 1)
+                    }} className="mt-1 cursor-pointer rounded border border-border-soft px-2 py-1 text-sm hover:bg-accent-soft">
+                        Retry status filter
+                    </button>
+                </div>}
+
                 {customersError && <div>
                     <p role="alert" className="text-sm text-red-700">Customer search unavailable: {customersError}</p>
                     <button type="button" onClick={() => {
@@ -240,10 +321,10 @@ function SalesOrders () {
                             )}
                             {!loading && !error && filteredSalesOrders.length === 0 && (
                                 <tr>
-                                    <td colSpan={13}>{customerId === null ? "No sales orders found." : "No sales orders found for this customer."}</td>
+                                    <td colSpan={13}>{orderStatusId !== "" ? "No sales orders match the selected filters." : customerId === null ? "No sales orders found." : "No sales orders found for this customer."}</td>
                                 </tr>
                             )}
-                            {filteredSalesOrders.map((so, index) => (
+                            {displayedSalesOrders.map((so, index) => (
                                 <tr 
                                     key={so.id} 
                                     onClick={event => handleSelectSalesOrder(so.id, event.detail)}
@@ -285,7 +366,7 @@ function SalesOrders () {
                 <div className="min-w-full max-h-[calc(100vh-180px)] ">
                     <table aria-label="Sales order items" className="min-w-full">
 
-                        <thead className="sticky top-0 z-10  border">
+                        <thead className="sticky top-0 z-10 border">
                             <tr>
                                 <th className="sticky left-0 top-0 z-10 ">Item Name</th>
                                 <th>Quantity</th>
@@ -299,7 +380,7 @@ function SalesOrders () {
                             </tr>
                         </thead>
 
-                        <tbody>
+                        <tbody className="bg-background">
                             {selectedSalesOrderId === null && (
                                 <tr>
                                     <td colSpan={17}>Select a sales order to view its items.</td>
@@ -325,7 +406,7 @@ function SalesOrders () {
                                     key={soi.id}
                                     className={`
                                         ${ index % 2 === 0
-                                                ? "bg-background"
+                                                ? ""
                                                 : "bg-background-light"
                                         }
                                     `}

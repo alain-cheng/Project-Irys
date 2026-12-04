@@ -201,8 +201,8 @@ function Customers() {
             </div>
             
             {/* table container */}
-            <div className="flex-1 min-h-0">
-                <div className="w-full max-h-[calc(100vh-180px)] overflow-auto">
+            <div className="min-h-0 overflow-auto rounded-lg border border-border-soft">
+                <div className="min-w-full max-h-[calc(100vh-180px)] ">
                     <table className="min-w-full">
 
                         {/* header */}
