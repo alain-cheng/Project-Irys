@@ -1,6 +1,8 @@
 
 import { X } from "lucide-react"
-import { useState } from "react"
+import { useEffect, useState } from "react"
+import { invoke } from "@tauri-apps/api/core"
+import Combobox from "../../../components/Combobox"
 
 const initialFormData = {
     companyName: "",
@@ -14,8 +16,8 @@ const initialFormData = {
     fax: "",
     tin: "",
     creditLimit: "",
-    employeeId: "",
-    areaCode: "",
+    employeeId: null,
+    areaCode: null,
     customerCode: "",
     customerArea: "",
     customerAgent: "",
@@ -60,8 +62,36 @@ const fields = [
  */
 function CustomerDataEntry({ isOpen, onClose, onSubmit, isSaving }) {
     const [formData, setFormData] = useState(initialFormData)
+    const [referenceOptions, setReferenceOptions] = useState(null)
+    const [referenceError, setReferenceError] = useState(null)
+    const [referenceReloadKey, setReferenceReloadKey] = useState(0)
+    const [referenceValidity, setReferenceValidity] = useState({ employeeId: true, areaCode: true })
+
+    useEffect(() => {
+        if (!isOpen) return
+        let active = true
+        Promise.all([
+            invoke("get_employee_options", { forCreation: true }),
+            invoke("get_customer_area_options", { forCreation: true }),
+        ])
+            .then(([employees, areas]) => { if (active) setReferenceOptions({ employees, areas }) })
+            .catch(error => { if (active) setReferenceError(String(error)) })
+        return () => { active = false }
+    }, [isOpen, referenceReloadKey])
+
+    const referencesValid = referenceOptions !== null && !referenceError
+        && referenceValidity.employeeId && referenceValidity.areaCode
+        && (formData.employeeId === null || referenceOptions.employees.some(entry => entry.id === formData.employeeId))
+        && (formData.areaCode === null || referenceOptions.areas.some(entry => entry.id === formData.areaCode))
 
     if (!isOpen) return null
+
+    function handleClose() {
+        setReferenceOptions(null)
+        setReferenceError(null)
+        setReferenceValidity({ employeeId: true, areaCode: true })
+        onClose()
+    }
 
     function handleChange(e) {
         const { name, value } = e.target
@@ -74,6 +104,7 @@ function CustomerDataEntry({ isOpen, onClose, onSubmit, isSaving }) {
 
     async function handleSubmit(e) {
         e.preventDefault()
+        if (!referencesValid || isSaving) return
 
         const optionalStringFields = [
             "companyName",
@@ -110,20 +141,15 @@ function CustomerDataEntry({ isOpen, onClose, onSubmit, isSaving }) {
                 formData.creditLimit.trim() === ""
                     ? 0
                     : Number(formData.creditLimit),
-            employeeId:
-                formData.employeeId.trim() === ""
-                    ? null
-                    : Number(formData.employeeId),
-            areaCode:
-                formData.areaCode.trim() === ""
-                    ? null
-                    : Number(formData.areaCode),
+            employeeId: formData.employeeId,
+            areaCode: formData.areaCode,
         }
 
         const createdCustomer = await onSubmit(newCustomer)
         
         if (createdCustomer) {
             setFormData(initialFormData)
+            setReferenceValidity({ employeeId: true, areaCode: true })
         }
     }
 
@@ -136,7 +162,7 @@ function CustomerDataEntry({ isOpen, onClose, onSubmit, isSaving }) {
                     <button
                         type="button"
                         className="px-1 py-1 rounded-full hover:bg-gray-100 cursor-pointer"
-                        onClick={onClose}
+                        onClick={handleClose}
                     >
                         <X />
                     </button>
@@ -149,6 +175,16 @@ function CustomerDataEntry({ isOpen, onClose, onSubmit, isSaving }) {
                     className="flex flex-col px-2 gap-3 overflow-y-auto"
                     onSubmit={handleSubmit}
                 >
+                    {referenceError && <div>
+                        <p role="alert" className="text-sm text-red-700">Unable to load employee and area choices: {referenceError}</p>
+                        <button type="button" onClick={() => {
+                            setReferenceOptions(null)
+                            setReferenceError(null)
+                            setReferenceReloadKey(key => key + 1)
+                        }} className="mt-1 rounded border border-border-soft px-2 py-1 hover:bg-accent-soft">
+                            Retry choices
+                        </button>
+                    </div>}
                     {fields.map((field) => (
                         <div className="flex flex-col" key={field.name}>
                             <label
@@ -164,7 +200,16 @@ function CustomerDataEntry({ isOpen, onClose, onSubmit, isSaving }) {
                                 </span>
                             )}
 
-                            <input
+                            {field.name === "employeeId" || field.name === "areaCode" ? (
+                                <Combobox id={field.name} label={field.label} name={field.name}
+                                    entries={(field.name === "employeeId" ? referenceOptions?.employees : referenceOptions?.areas) ?? []}
+                                    value={formData[field.name]}
+                                    loading={referenceOptions === null && !referenceError}
+                                    disabled={isSaving || referenceError !== null}
+                                    onChange={id => setFormData(prev => ({ ...prev, [field.name]: id }))}
+                                    onValidityChange={valid => setReferenceValidity(prev => ({ ...prev, [field.name]: valid }))}
+                                />
+                            ) : <input
                                 id={field.name}
                                 name={field.name}
                                 className="px-1 py-1 rounded-lg border border-gray-200"
@@ -174,13 +219,11 @@ function CustomerDataEntry({ isOpen, onClose, onSubmit, isSaving }) {
                                 value={formData[field.name]}
                                 onChange={handleChange}
                                 min={
-                                    field.name === "creditLimit" ||
-                                    field.name === "employeeId" ||
-                                    field.name === "areaCode"
+                                    field.name === "creditLimit"
                                         ? 0
                                         : undefined
                                 }
-                            />
+                            />}
                         </div>
                     ))}
 
@@ -205,7 +248,7 @@ function CustomerDataEntry({ isOpen, onClose, onSubmit, isSaving }) {
                     <button
                         type="button"
                         className="px-2 py-1 border border-accent-strong rounded-lg text-accent-strong hover:bg-yellow-50 cursor-pointer"
-                        onClick={onClose}
+                        onClick={handleClose}
                     >
                         Cancel
                     </button>
@@ -214,7 +257,7 @@ function CustomerDataEntry({ isOpen, onClose, onSubmit, isSaving }) {
                         form="customer-form"
                         className="px-2 py-1 bg-green-400 hover:bg-green-500 text-white border rounded-lg cursor-pointer"
                         type="submit"
-                        disabled={isSaving}
+                        disabled={isSaving || !referencesValid}
                     >
                         {isSaving ? "Saving..." : "Add Customer"}
                     </button>

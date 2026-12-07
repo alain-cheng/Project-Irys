@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from "vitest"
-import { render, screen, waitFor } from "@testing-library/react"
+import { act, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { MemoryRouter, Outlet, Route, Routes } from "react-router-dom"
 import { invoke } from "@tauri-apps/api/core"
@@ -56,6 +56,17 @@ const mockCustomer = {
     remarks: "Test customer",
 }
 
+const employees = [{ id: 1, name: "John Smith" }, { id: 3, name: "Maria Santos" }]
+const areas = [{ id: 2, name: "Metro Manila" }, { id: 5, name: "Cavite" }]
+
+function mockBackend(updatedCustomer = mockCustomer) {
+    invoke.mockImplementation(command => {
+        if (command === "get_employee_options") return Promise.resolve(employees)
+        if (command === "get_customer_area_options") return Promise.resolve(areas)
+        return Promise.resolve(command === "update_customer" ? updatedCustomer : mockCustomer)
+    })
+}
+
 function renderCustomerDetails() {
     const setSelectedCustomer = vi.fn()
 
@@ -77,8 +88,8 @@ function renderCustomerDetails() {
 
 describe("CustomerDetails", () => {
     beforeEach(() => {
-        vi.clearAllMocks()
-        invoke.mockResolvedValue(mockCustomer)
+        vi.resetAllMocks()
+        mockBackend()
     })
 
     test("Renders customer details", async () => {
@@ -133,9 +144,7 @@ describe("CustomerDetails", () => {
         }
 
         // Load customer, then simulate a successful update
-        invoke
-            .mockResolvedValueOnce(mockCustomer)
-            .mockResolvedValueOnce(updatedCustomer)
+        mockBackend(updatedCustomer)
 
         renderCustomerDetails()
 
@@ -168,5 +177,81 @@ describe("CustomerDetails", () => {
         expect(
             screen.getByRole("button", { name: /edit/i })
         ).toBeInTheDocument()
+    })
+
+    test("selects employee and area by name but saves only their IDs", async () => {
+        const user = userEvent.setup()
+        renderCustomerDetails()
+        await user.click(await screen.findByRole("button", { name: /^edit$/i }))
+        const employee = screen.getByRole("combobox", { name: "Employee" })
+        const area = screen.getByRole("combobox", { name: "Area Code" })
+        await waitFor(() => expect(employee).toBeEnabled())
+        expect(employee).toHaveValue("1")
+        expect(area).toHaveValue("2")
+        await user.clear(employee)
+        await user.type(employee, "Maria")
+        expect(screen.getByRole("button", { name: /^save$/i })).toBeDisabled()
+        await user.click(screen.getByRole("option", { name: "Maria Santos (#3)" }))
+        expect(employee).toHaveValue("3")
+        await user.clear(area)
+        await user.type(area, "Cav")
+        await user.keyboard("{ArrowDown}{Enter}")
+        expect(area).toHaveValue("5")
+        await user.click(screen.getByRole("button", { name: /^save$/i }))
+        expect(invoke).toHaveBeenCalledWith("update_customer", {
+            id: 42, customer: expect.objectContaining({ employeeId: 3, areaCode: 5, customerArea: "NCR" }),
+        })
+    })
+
+    test("rejects unknown references, allows null, and discards selection changes", async () => {
+        const user = userEvent.setup()
+        renderCustomerDetails()
+        await user.click(await screen.findByRole("button", { name: /^edit$/i }))
+        const employee = screen.getByRole("combobox", { name: "Employee" })
+        await waitFor(() => expect(employee).toBeEnabled())
+        await user.clear(employee)
+        await user.type(employee, "99999")
+        await user.tab()
+        expect(employee).toHaveAttribute("aria-invalid", "true")
+        await user.click(screen.getByRole("button", { name: /^save$/i }))
+        expect(invoke.mock.calls.some(([command]) => command === "update_customer")).toBe(false)
+        await user.click(screen.getByRole("button", { name: "Clear Employee" }))
+        await user.click(screen.getByRole("button", { name: /^save$/i }))
+        expect(invoke).toHaveBeenCalledWith("update_customer", {
+            id: 42, customer: expect.objectContaining({ employeeId: null, areaCode: 2 }),
+        })
+        await user.click(await screen.findByRole("button", { name: /^edit$/i }))
+        await user.clear(screen.getByRole("combobox", { name: "Area Code" }))
+        await user.type(screen.getByRole("combobox", { name: "Area Code" }), "5")
+        await user.click(screen.getByRole("button", { name: /^discard$/i }))
+        await user.click(screen.getByRole("button", { name: /^edit$/i }))
+        expect(screen.getByRole("combobox", { name: "Area Code" })).toHaveValue("2")
+    })
+
+    test("blocks saving until lookups load and supports retrying failed lookups", async () => {
+        const user = userEvent.setup()
+        const base = invoke.getMockImplementation()
+        let finishEmployees
+        let attempts = 0
+        invoke.mockImplementation((command, args) => {
+            if (command === "get_employee_options") {
+                attempts += 1
+                return attempts === 1 ? new Promise(resolve => { finishEmployees = resolve }) : Promise.resolve(employees)
+            }
+            if (command === "get_customer_area_options" && attempts === 1) return Promise.reject("Lookup unavailable")
+            return base(command, args)
+        })
+        renderCustomerDetails()
+        await screen.findByText("Jane Doe")
+        expect(invoke).not.toHaveBeenCalledWith("get_employee_options")
+        await user.click(screen.getByRole("button", { name: /^edit$/i }))
+        expect(await screen.findByRole("alert")).toHaveTextContent("Unable to load employee and area choices")
+        expect(screen.getByRole("button", { name: /^save$/i })).toBeDisabled()
+        await user.click(screen.getByRole("button", { name: "Retry choices" }))
+        await waitFor(() => expect(screen.getByRole("button", { name: /^save$/i })).toBeEnabled())
+        await act(async () => { finishEmployees([{ id: 999, name: "Stale employee" }]) })
+        await user.click(screen.getByRole("combobox", { name: "Employee" }))
+        expect(screen.getByRole("option", { name: "John Smith (#1)" })).toBeInTheDocument()
+        expect(screen.queryByRole("option", { name: "Stale employee (#999)" })).not.toBeInTheDocument()
     })
 })

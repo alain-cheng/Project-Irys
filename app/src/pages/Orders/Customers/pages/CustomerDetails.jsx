@@ -9,6 +9,7 @@ import Toast from "../../../components/Toast"
 import DeleteConfirmation from "../components/DeleteConfirmation"
 import { Bell, BellDot, CircleX, Pencil, Save, Trash } from "lucide-react"
 import Tooltip from "../../../components/Tooltip"
+import Combobox from "../../../components/Combobox"
 
 
 function CustomerDetails () {
@@ -32,6 +33,10 @@ function CustomerDetails () {
     const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false)
     const [isEditing, setIsEditing] = useState(false)
     const [isSaving, setIsSaving] = useState(false)
+    const [referenceOptions, setReferenceOptions] = useState(null)
+    const [referenceError, setReferenceError] = useState(null)
+    const [referenceReloadKey, setReferenceReloadKey] = useState(0)
+    const [referenceValidity, setReferenceValidity] = useState({ employeeId: true, areaCode: true })
     const [formData, setFormData] = useState({
         companyName: "",
         contactName: "",
@@ -43,14 +48,14 @@ function CustomerDetails () {
         phone: "",
         fax: "",
         alarm: false,
-        employeeId: 0,
+        employeeId: null,
         priceLvl: 0,
         creditLimit: 0,
         balance: 0,
         credit: 0,
         invBalance: 0,
         tin: "",
-        areaCode: 0,
+        areaCode: null,
         customerCode: "",
         customerArea: "",
         customerAgent: "",
@@ -64,6 +69,11 @@ function CustomerDetails () {
         remarks: "",
     })
     //////////////////////////////////
+
+    const referencesValid = referenceOptions !== null && !referenceError
+        && referenceValidity.employeeId && referenceValidity.areaCode
+        && (formData.employeeId === null || referenceOptions.employees.some(entry => entry.id === formData.employeeId))
+        && (formData.areaCode === null || referenceOptions.areas.some(entry => entry.id === formData.areaCode))
 
     const generalFields = [
         { label: "Customer ID", field: null, type: null },
@@ -100,10 +110,6 @@ function CustomerDetails () {
         ["Inventory Balance", "invBalance"],
     ]
 
-    const toggleFields = [
-        ["Alarm", "alarm"],
-    ]
-
     const textFields = [
         ["Remarks", "remarks"]
     ]
@@ -137,7 +143,16 @@ function CustomerDetails () {
         }
 
         getCustomerById()
-    }, [refreshKey])
+    }, [refreshKey, customerId])
+
+    useEffect(() => {
+        if (!isEditing) return
+        let active = true
+        Promise.all([invoke("get_employee_options"), invoke("get_customer_area_options")])
+            .then(([employees, areas]) => { if (active) setReferenceOptions({ employees, areas }) })
+            .catch(error => { if (active) setReferenceError(String(error)) })
+        return () => { active = false }
+    }, [isEditing, referenceReloadKey])
 
     // Sets the customer to "selected" state when their details page is viewed
     useEffect(() => {
@@ -162,14 +177,14 @@ function CustomerDetails () {
             phone: customer.phone ?? "",
             fax: customer.fax ?? "",
             alarm: customer.alarm ?? false,
-            employeeId: customer.employeeId ?? 0,
+            employeeId: customer.employeeId ?? null,
             priceLvl: customer.priceLvl ?? 0,
             creditLimit: customer.creditLimit ?? 0,
             balance: customer.balance ?? 0,
             credit: customer.credit ?? 0,
             invBalance: customer.invBalance ?? 0,
             tin: customer.tin ?? "",
-            areaCode: customer.areaCode ?? 0,
+            areaCode: customer.areaCode ?? null,
             customerCode: customer.customerCode ?? "",
             customerArea: customer.customerArea ?? "",
             customerAgent: customer.customerAgent ?? "",
@@ -229,7 +244,15 @@ function CustomerDetails () {
         setError(null)
     }
 
+    function handleEdit() {
+        setReferenceOptions(null)
+        setReferenceError(null)
+        setReferenceValidity({ employeeId: true, areaCode: true })
+        setIsEditing(true)
+    }
+
     async function handleSave() {
+        if (!referencesValid || isSaving) return
         setError(null)
         setIsSaving(true)
 
@@ -247,14 +270,14 @@ function CustomerDetails () {
             phone: nullable(formData.phone),
             fax: nullable(formData.fax),
             alarm: Boolean(formData.alarm),
-            employeeId: parseInt(formData.employeeId, 10),
+            employeeId: formData.employeeId,
             priceLvl: parseInt(formData.priceLvl, 10),
             creditLimit: Number(formData.creditLimit),
             balance: Number(formData.balance),
             credit: Number(formData.credit),
             invBalance: Number(formData.invBalance),
             tin: nullable(formData.tin),
-            areaCode: parseInt(formData.areaCode, 10),
+            areaCode: formData.areaCode,
             customerCode: nullable(formData.customerCode),
             customerArea: nullable(formData.customerArea),
             customerAgent: nullable(formData.customerAgent),
@@ -395,7 +418,7 @@ function CustomerDetails () {
                                         type="button"
                                         className="flex items-center justify-center px-2 py-1 rounded-lg text-white bg-green-600 hover:bg-green-500 disabled:opacity-50"
                                         onClick={handleSave}
-                                        disabled={isSaving}
+                                        disabled={isSaving || !referencesValid}
                                     >
                                         <Save size={15} className="mr-2"/>
                                         {isSaving ? "Saving..." : "Save"}
@@ -416,7 +439,7 @@ function CustomerDetails () {
                                     <button
                                         type="button"
                                         className="flex items-center justify-center px-2 py-1 rounded-lg text-text bg-accent-light hover:bg-accent-strong"
-                                        onClick={() => setIsEditing(true)}
+                                        onClick={handleEdit}
                                     >
                                         <Pencil size={15} className="mr-2"/>
                                         Edit
@@ -435,6 +458,17 @@ function CustomerDetails () {
                         </div>
                     </div>
                     
+                    {isEditing && referenceError && <div className="my-2">
+                        <p role="alert" className="text-sm text-red-700">Unable to load employee and area choices: {referenceError}</p>
+                        <button type="button" onClick={() => {
+                            setReferenceOptions(null)
+                            setReferenceError(null)
+                            setReferenceReloadKey(key => key + 1)
+                        }} className="mt-1 rounded border border-border-soft px-2 py-1 hover:bg-accent-soft">
+                            Retry choices
+                        </button>
+                    </div>}
+
                     <div className="border border-border-soft rounded-lg px-2 py-3 my-3 bg-background shadow-xs flex gap-2">
                         <div className="flex-1">
                             <h3 className="text-accent-strong mb-2">Customer Information</h3>
@@ -459,7 +493,16 @@ function CustomerDetails () {
                                                 </td>
 
                                                 <td className="w-full px-2 py-1">
-                                                    {isEditing && field !== null ? (
+                                                    {isEditing && (field === "employeeId" || field === "areaCode") ? (
+                                                        <Combobox label={label} name={field}
+                                                            entries={(field === "employeeId" ? referenceOptions?.employees : referenceOptions?.areas) ?? []}
+                                                            value={formData[field]}
+                                                            loading={referenceOptions === null && !referenceError}
+                                                            disabled={isSaving || referenceError !== null}
+                                                            onChange={id => setFormData(prev => ({ ...prev, [field]: id }))}
+                                                            onValidityChange={valid => setReferenceValidity(prev => ({ ...prev, [field]: valid }))}
+                                                        />
+                                                    ) : isEditing && field !== null ? (
                                                         <input
                                                             type={type}
                                                             name={field}
@@ -532,7 +575,7 @@ function CustomerDetails () {
 
                             
                             {textFields.map(([label, field]) => (
-                                <div className="flex-col space-y-3">
+                                <div key={field} className="flex-col space-y-3">
                                     <h3 className="text-accent-strong">{label}</h3>
                                     <textarea 
                                         className="w-full px-2 py-2 text-sm resize-none border border-border-soft" 
