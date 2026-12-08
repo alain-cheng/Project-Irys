@@ -13,7 +13,6 @@ import OrdersDefault from "./pages/Orders/OrdersDefault"
 import CustomersLayout from "./pages/Orders/Customers/CustomersLayout"
 import Customers from "./pages/Orders/Customers/Customers"
 import CustomerDetails from "./pages/Orders/Customers/pages/CustomerDetails"
-import DataEntry from "./pages/Orders/Customers/pages/DataEntry"
 
 import PaymentHistory from "./pages/Orders/Customers/pages/PaymentHistory"
 import SalesHistory from "./pages/Orders/Customers/pages/SalesHistory"
@@ -72,7 +71,6 @@ function App() {
               <Route path="customers" element={<CustomersLayout />}>
                 <Route index element={<Customers />}/>
                 <Route path=":customerId" element={<CustomerDetails />}/>
-                <Route path="data_entry" element={<DataEntry />}/>
                 <Route path="payment_history" element={<PaymentHistory />}/>
                 <Route path="sales_history" element={<SalesHistory />}/>
               </Route>

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from "vitest"
-import { render, screen, within } from "@testing-library/react"
+import { render, screen, waitFor, within } from "@testing-library/react"
 import { MemoryRouter, Route, Routes } from "react-router-dom"
 import userEvent from "@testing-library/user-event"
 import { invoke } from "@tauri-apps/api/core"
@@ -33,6 +33,23 @@ const mockItem = {
     remarks: "Workshop supplies",
 }
 
+const mockCategories = [
+    { id: 1, name: "Hardware Supplies" },
+    { id: 2, name: "Electrical" },
+    { id: 3, name: "Furniture" },
+]
+
+function mockBackend(items = []) {
+    const commands = {
+        get_all_items: vi.fn().mockResolvedValue(items),
+        get_category_options: vi.fn().mockResolvedValue(mockCategories),
+        add_item: vi.fn(),
+        delete_item_by_id: vi.fn(),
+    }
+    invoke.mockImplementation((command, args) => commands[command](args))
+    return commands
+}
+
 function renderItems() {
     return render(
         <MemoryRouter initialEntries={["/items"]}>
@@ -43,6 +60,11 @@ function renderItems() {
             </Routes>
         </MemoryRouter>
     )
+}
+
+function displayedIds() {
+    return within(screen.getByRole("table")).getAllByRole("row").slice(1)
+        .map(row => Number(within(row).getAllByRole("cell")[0].textContent))
 }
 
 describe("Items", () => {
@@ -58,7 +80,7 @@ describe("Items", () => {
     })
 
     test("Renders database fields", async () => {
-        invoke.mockResolvedValue([mockItem])
+        mockBackend([mockItem])
         renderItems()
         const row = (await screen.findByText("Database Test Item")).closest("tr")
         expect(within(row).getAllByRole("cell").map(cell => cell.textContent)).toEqual([
@@ -70,13 +92,13 @@ describe("Items", () => {
     })
 
     test("Shows an empty state when there are no items", async () => {
-        invoke.mockResolvedValue([])
+        mockBackend([])
         renderItems()
         expect(await screen.findByText("No items found.")).toBeInTheDocument()
     })
 
     test("Displays errors returned by Tauri", async () => {
-        invoke.mockRejectedValue("Failed to retrieve database connection.")
+        mockBackend().get_all_items.mockRejectedValue("Failed to retrieve database connection.")
         renderItems()
         expect(await screen.findByRole("alert")).toHaveTextContent(
             "DB Error: Failed to retrieve database connection."
@@ -86,7 +108,7 @@ describe("Items", () => {
 
     test("Searches names, IDs, and remarks without another backend request", async () => {
         const user = userEvent.setup()
-        invoke.mockResolvedValue([mockItem, { ...mockItem, itemCode: 102, itemName: "Garden Hose", remarks: null }])
+        mockBackend([mockItem, { ...mockItem, itemCode: 102, itemName: "Garden Hose", remarks: null }])
         renderItems()
         await screen.findByText("Garden Hose")
         const search = screen.getByRole("searchbox", { name: "Search items" })
@@ -104,13 +126,15 @@ describe("Items", () => {
         await user.clear(search)
         expect(screen.getByText("Database Test Item")).toBeInTheDocument()
         expect(screen.getByText("Garden Hose")).toBeInTheDocument()
-        expect(invoke).toHaveBeenCalledTimes(1)
+        expect(invoke).toHaveBeenCalledTimes(2)
     })
 
     test("Adds an item with numeric values and nullable IDs, then reloads the table", async () => {
         const user = userEvent.setup()
         const createdItem = { ...mockItem, itemName: "New Drill" }
-        invoke.mockResolvedValueOnce([]).mockResolvedValueOnce(createdItem).mockResolvedValueOnce([createdItem])
+        const backend = mockBackend([])
+        backend.get_all_items.mockResolvedValueOnce([]).mockResolvedValueOnce([createdItem])
+        backend.add_item.mockResolvedValue(createdItem)
         renderItems()
         await screen.findByText("No items found.")
         await user.click(screen.getByRole("button", { name: "Add new item" }))
@@ -141,7 +165,7 @@ describe("Items", () => {
 
     test("Keeps entered values and shows the backend error when adding fails", async () => {
         const user = userEvent.setup()
-        invoke.mockResolvedValueOnce([mockItem]).mockRejectedValueOnce("Supplier does not exist")
+        mockBackend([mockItem]).add_item.mockRejectedValue("Supplier does not exist")
         renderItems()
         await screen.findByText("Database Test Item")
         await user.click(screen.getByRole("button", { name: "Add new item" }))
@@ -156,7 +180,7 @@ describe("Items", () => {
 
     test("Rejects whitespace-only item names without submitting", async () => {
         const user = userEvent.setup()
-        invoke.mockResolvedValue([])
+        mockBackend([])
         renderItems()
         await screen.findByText("No items found.")
         await user.click(screen.getByRole("button", { name: "Add new item" }))
@@ -164,12 +188,12 @@ describe("Items", () => {
         await user.type(dialog.getByLabelText("Item Name"), "   ")
         await user.click(dialog.getByRole("button", { name: "Add Item" }))
         expect(dialog.getByRole("alert")).toHaveTextContent("Enter an item name.")
-        expect(invoke).toHaveBeenCalledTimes(1)
+        expect(invoke).toHaveBeenCalledTimes(2)
     })
 
     test("Disables the form while a new item is being saved", async () => {
         const user = userEvent.setup()
-        invoke.mockResolvedValueOnce([]).mockReturnValueOnce(new Promise(() => {}))
+        mockBackend([]).add_item.mockReturnValue(new Promise(() => {}))
         renderItems()
         await screen.findByText("No items found.")
         await user.click(screen.getByRole("button", { name: "Add new item" }))
@@ -183,7 +207,9 @@ describe("Items", () => {
 
     test("Requires confirmation, deletes the selected item, reloads, and clears selection", async () => {
         const user = userEvent.setup()
-        invoke.mockResolvedValueOnce([mockItem]).mockResolvedValueOnce(true).mockResolvedValueOnce([])
+        const backend = mockBackend([mockItem])
+        backend.get_all_items.mockResolvedValueOnce([mockItem]).mockResolvedValueOnce([])
+        backend.delete_item_by_id.mockResolvedValue(true)
         renderItems()
         const rowLabel = await screen.findByText("Database Test Item")
         const deleteButton = screen.getByRole("button", { name: "Delete selected item" })
@@ -194,7 +220,7 @@ describe("Items", () => {
         let dialog = within(screen.getByRole("dialog", { name: "Delete Item #101?" }))
         expect(dialog.getByText("Database Test Item")).toBeInTheDocument()
         await user.click(dialog.getByRole("button", { name: "Cancel" }))
-        expect(invoke).toHaveBeenCalledTimes(1)
+        expect(invoke).toHaveBeenCalledTimes(2)
 
         await user.click(deleteButton)
         dialog = within(screen.getByRole("dialog"))
@@ -210,9 +236,9 @@ describe("Items", () => {
         ["error", "Item is referenced by an order"],
     ])("Keeps the row and confirmation open when deletion returns %s", async (result, message) => {
         const user = userEvent.setup()
-        invoke.mockResolvedValueOnce([mockItem])
-        if (result === false) invoke.mockResolvedValueOnce(false)
-        else invoke.mockRejectedValueOnce(message)
+        const backend = mockBackend([mockItem])
+        if (result === false) backend.delete_item_by_id.mockResolvedValue(false)
+        else backend.delete_item_by_id.mockRejectedValue(message)
         renderItems()
         await user.click(await screen.findByText("Database Test Item"))
         await user.click(screen.getByRole("button", { name: "Delete selected item" }))
@@ -222,5 +248,87 @@ describe("Items", () => {
         expect(dialog.getByRole("button", { name: "Delete", exact: true })).toBeEnabled()
         expect(within(screen.getByRole("table")).getByText("Database Test Item")).toBeInTheDocument()
         expect(invoke.mock.calls.filter(([command]) => command === "get_all_items")).toHaveLength(1)
+    })
+
+    test.each([
+        ["itemCode", "asc", [2, 3, 10]],
+        ["itemCode", "desc", [10, 3, 2]],
+        ["itemName", "asc", [3, 10, 2]],
+        ["itemName", "desc", [2, 10, 3]],
+        ["unitsInStock", "asc", [3, 10, 2]],
+        ["unitsInStock", "desc", [2, 10, 3]],
+        ["returnStocks", "asc", [3, 10, 2]],
+        ["returnStocks", "desc", [2, 10, 3]],
+    ])("sorts %s in %s order without mutating the loaded data", async (field, direction, expected) => {
+        const user = userEvent.setup()
+        const items = [
+            { ...mockItem, itemCode: 10, itemName: "Beta", unitsInStock: 2, returnStocks: null },
+            { ...mockItem, itemCode: 2, itemName: "Zinc", unitsInStock: 15, returnStocks: 3 },
+            { ...mockItem, itemCode: 3, itemName: "alpha", unitsInStock: 2, returnStocks: 0 },
+        ]
+        const backend = mockBackend(items)
+        renderItems()
+        await screen.findByText("Beta")
+        expect(screen.getByRole("combobox", { name: "Sort by" })).toHaveValue("itemCode")
+        expect(screen.getByRole("combobox", { name: "Sort direction" })).toHaveValue("asc")
+        expect(displayedIds()).toEqual([2, 3, 10])
+        await user.selectOptions(screen.getByRole("combobox", { name: "Sort by" }), field)
+        await user.selectOptions(screen.getByRole("combobox", { name: "Sort direction" }), direction)
+        expect(displayedIds()).toEqual(expected)
+        expect(items.map(item => item.itemCode)).toEqual([10, 2, 3])
+        expect(backend.get_all_items).toHaveBeenCalledOnce()
+    })
+
+    test("combines named category filtering with search and sorting, including empty categories", async () => {
+        const user = userEvent.setup()
+        const backend = mockBackend([
+            { ...mockItem, itemCode: 2, itemName: "Hardware drill" },
+            { ...mockItem, itemCode: 10, itemName: "Hardware hammer" },
+            { ...mockItem, itemCode: 20, itemName: "Electrical drill", categoryId: 2 },
+            { ...mockItem, itemCode: 30, itemName: "Uncategorized drill", categoryId: null },
+        ])
+        renderItems()
+        await screen.findByText("Hardware drill")
+        const category = screen.getByRole("combobox", { name: "Category" })
+        await waitFor(() => expect(category).toBeEnabled())
+        expect(category).toHaveValue("")
+        expect(within(category).getAllByRole("option").map(option => option.textContent)).toEqual([
+            "All categories", "Hardware Supplies (#1)", "Electrical (#2)", "Furniture (#3)",
+        ])
+        await user.selectOptions(screen.getByRole("combobox", { name: "Sort direction" }), "desc")
+        await user.selectOptions(category, "1")
+        expect(displayedIds()).toEqual([10, 2])
+        await user.type(screen.getByRole("searchbox", { name: "Search items" }), "drill")
+        expect(displayedIds()).toEqual([2])
+        await user.selectOptions(category, "2")
+        expect(displayedIds()).toEqual([20])
+        await user.selectOptions(category, "3")
+        expect(screen.getByText("No items match the selected filters.")).toBeInTheDocument()
+        await user.selectOptions(category, "")
+        expect(displayedIds()).toEqual([30, 20, 2])
+        await user.click(screen.getByRole("button", { name: "Clear item search" }))
+        expect(displayedIds()).toEqual([30, 20, 10, 2])
+        expect(backend.get_all_items).toHaveBeenCalledOnce()
+        expect(backend.get_category_options).toHaveBeenCalledOnce()
+    })
+
+    test("keeps items usable while categories load or fail and supports retry", async () => {
+        const user = userEvent.setup()
+        let failCategories
+        const backend = mockBackend([mockItem])
+        backend.get_category_options.mockReturnValueOnce(new Promise((_, reject) => { failCategories = reject }))
+        renderItems()
+        expect(await screen.findByText("Database Test Item")).toBeInTheDocument()
+        const category = screen.getByRole("combobox", { name: "Category" })
+        expect(category).toBeDisabled()
+        await user.type(screen.getByRole("searchbox", { name: "Search items" }), "Workshop")
+        failCategories("Categories unavailable")
+        expect(await screen.findByRole("alert")).toHaveTextContent("Category filter unavailable")
+        await user.click(screen.getByRole("button", { name: "Retry categories" }))
+        await waitFor(() => expect(category).toBeEnabled())
+        await user.selectOptions(category, "1")
+        expect(screen.getByText("Database Test Item")).toBeInTheDocument()
+        expect(screen.queryByRole("alert")).not.toBeInTheDocument()
+        expect(backend.get_all_items).toHaveBeenCalledOnce()
     })
 })

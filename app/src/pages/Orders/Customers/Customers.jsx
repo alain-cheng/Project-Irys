@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react"
 import { useNavigate, useOutletContext } from "react-router-dom"
-import { Plus, Search, SquarePen, UserRoundX } from "lucide-react"
+import { Plus, Search, SquarePen, UserRoundX, X } from "lucide-react"
 
 import { invoke } from "@tauri-apps/api/core"
 
@@ -27,6 +27,10 @@ function Customers() {
 
     const [refreshKey, setRefreshKey] = useState(0)
     const [searchTerm, setSearchTerm] = useState("")
+    const [sortField, setSortField] = useState("id")
+    const [sortDirection, setSortDirection] = useState("asc")
+    const [customerType, setCustomerType] = useState("all")
+    const [tableMaxHeight, setTableMaxHeight] = useState(100)
     const [isAddModalOpen, setIsAddModalOpen] = useState(false)
     const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false)
     const [isSaving, setIsSaving] = useState(false)
@@ -56,21 +60,24 @@ function Customers() {
         getAllCustomers()
     }, [refreshKey])
 
-    // Sets the actual displayed data (customers) in the Table, 
-    // while also capable of handling filtering actions (i.e. search)
+    // Compose search and type filtering before sorting a copy of the matching rows.
     const filteredView = useMemo(() => {
         const query = searchTerm.toLowerCase().trim()
 
-        if (!query) return customers
-
-        return customers.filter(customer =>
-            Object.values(customer).some(value => 
-                String(value)
-                    .toLowerCase()
-                    .includes(query)
-            )
-        )
-    }, [customers, searchTerm])
+        return (customers ?? []).filter(customer => {
+            const type = customer.customerType?.trim().toLowerCase() ?? ""
+            const matchesType = customerType === "all"
+                || (customerType === "others" ? !["wholesale", "retail"].includes(type) : type === customerType)
+            const matchesSearch = !query || Object.values(customer).some(value =>
+                value != null && String(value).toLowerCase().includes(query))
+            return matchesType && matchesSearch
+        }).sort((first, second) => {
+            const comparison = sortField === "startDate"
+                ? (first.startDate ?? "").localeCompare(second.startDate ?? "") || first.id - second.id
+                : first.id - second.id
+            return sortDirection === "asc" ? comparison : -comparison
+        })
+    }, [customers, searchTerm, customerType, sortField, sortDirection])
 
 
     async function handleAddCustomer(newCustomer) {
@@ -145,11 +152,65 @@ function Customers() {
                 customerId={selectedCustomer}
                 onDelete={handleDeleteCustomer}
             />
+
+            {/* Filters */}
+            <div className="flex flex-wrap items-start gap-5 p-2 rounded-lg border border-border-soft bg-background">
+                <div className="flex min-w-48 flex-1 flex-col gap-1">
+                    <label htmlFor="customer-search" className="text-xs font-semibold">Search customers</label>
+                    <div className="flex h-9 items-center gap-2 rounded-lg border border-border-soft bg-background px-2 focus-within:ring-2 focus-within:ring-accent-soft">
+                        <Search size={20} aria-hidden="true" className="shrink-0 text-gray-500" />
+                        <input id="customer-search" type="search"
+                            className="min-w-0 flex-1 bg-transparent py-2 text-xs outline-none"
+                            value={searchTerm} onChange={event => setSearchTerm(event.target.value)}
+                            placeholder="Search Customer..." />
+                        {searchTerm && <button type="button" aria-label="Clear customer search"
+                            onClick={() => setSearchTerm("")}
+                            className="cursor-pointer rounded p-1 hover:bg-accent-soft focus-visible:outline-2 focus-visible:outline-accent-strong">
+                            <X size={16} aria-hidden="true" />
+                        </button>}
+                    </div>
+                </div>
+                <div className="flex flex-wrap items-start gap-3">
+                    <div className="flex flex-col gap-1">
+                        <label htmlFor="customer-type-filter" className="text-xs font-semibold">Customer type</label>
+                        <select id="customer-type-filter" value={customerType} onChange={event => setCustomerType(event.target.value)}
+                            className="h-9 rounded-lg border border-border-soft bg-background px-3 py-2 text-xs outline-none focus:ring-2 focus:ring-accent-soft">
+                            <option value="all">All</option>
+                            <option value="wholesale">Wholesale</option>
+                            <option value="retail">Retail</option>
+                            <option value="others">Others</option>
+                        </select>
+                    </div>
+                    <div className="flex flex-col gap-1">
+                        <label htmlFor="customer-sort-field" className="text-xs font-semibold">Sort by</label>
+                        <select id="customer-sort-field" value={sortField} onChange={event => setSortField(event.target.value)}
+                            className="h-9 rounded-lg border border-border-soft bg-background px-3 py-2 text-xs outline-none focus:ring-2 focus:ring-accent-soft">
+                            <option value="id">ID</option>
+                            <option value="startDate">Start Date</option>
+                        </select>
+                    </div>
+                    <div className="flex flex-col gap-1">
+                        <label htmlFor="customer-sort-direction" className="text-xs font-semibold">Sort direction</label>
+                        <select id="customer-sort-direction" value={sortDirection} onChange={event => setSortDirection(event.target.value)}
+                            className="h-9 rounded-lg border border-border-soft bg-background px-3 py-2 text-xs outline-none focus:ring-2 focus:ring-accent-soft">
+                            <option value="asc">Ascending</option>
+                            <option value="desc">Descending</option>
+                        </select>
+                    </div>
+                </div>
+                <div className="flex flex-col gap-1">
+                    <div className="flex items-center justify-between gap-3 text-xs">
+                        <label htmlFor="customer-table-height" className="font-semibold">Table Height</label>
+                        <span>{tableMaxHeight}</span>
+                    </div>
+                    <input id="customer-table-height" type="range" min={25} max={100} step={1}
+                        value={tableMaxHeight} onChange={event => setTableMaxHeight(Number(event.target.value))}
+                        className="h-9 cursor-pointer accent-accent" />
+                </div>
+            </div>
             
-            {/* Toolbar */}
-            <div
-                className="flex items-center rounded-lg border border-border-soft bg-background"
-            >
+            {/* Actions */}
+            <div className="flex items-center rounded-lg border border-border-soft bg-background">
                 {/* Add Customer */}
                 <div className="relative group rounded-l-lg hover:bg-background-darker">
                     <button
@@ -187,22 +248,11 @@ function Customers() {
                 </div>
                 
 
-                {/* Search bar */}
-                <div className="relative flex flex-row items-center justify-center">
-                    <Search size={20} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500" />
-                    <input 
-                        type="text"
-                        className="flex-1 pl-10 py-2 h-10 border border-border-soft bg-background text-sm"
-                        value={searchTerm}
-                        onChange={(e) => setSearchTerm(e.target.value)}
-                        placeholder="Search Customer..."
-                    />
-                </div>
             </div>
             
             {/* table container */}
             <div className="min-h-0 overflow-auto rounded-lg border border-border-soft">
-                <div className="min-w-full max-h-[calc(100vh-180px)] ">
+                <div className="min-w-full" style={{ maxHeight: `calc(var(--spacing, 0.25rem) * ${tableMaxHeight})` }}>
                     <table className="min-w-full">
 
                         {/* header */}
@@ -255,7 +305,15 @@ function Customers() {
                                 </tr>
                             )}
 
-                            {customers && filteredView.map((customer, index) => (
+                            {hasLoaded && !loading && !error && filteredView.length === 0 && (
+                                <tr>
+                                    <td colSpan={30}>{searchTerm.trim() || customerType !== "all"
+                                        ? "No customers match the selected filters."
+                                        : "No customers found."}</td>
+                                </tr>
+                            )}
+
+                            {filteredView.map((customer, index) => (
                                 <tr
                                     key={customer.id}
                                     onClick={() => setSelectedCustomer(

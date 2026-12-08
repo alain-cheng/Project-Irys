@@ -2,6 +2,7 @@
 pub mod customer_service;
 pub mod customer_lookup_service;
 pub mod item_service;
+pub mod item_lookup_service;
 pub mod supplier_service;
 pub mod order_service;
 pub mod sales_order_service;

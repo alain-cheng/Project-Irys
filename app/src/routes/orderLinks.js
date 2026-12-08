@@ -17,7 +17,6 @@ export const orderLinks = [
         label: "Customers", 
         path: "/orders/customers",
         children: [
-            { label: "Data Entry", path: "/orders/customers/data_entry" },
             { label: "Payment History", path: "/orders/customers/payment_history" },
             { label: "Sales History", path: "/orders/customers/sales_history" },
         ],

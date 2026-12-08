@@ -6,6 +6,7 @@ import { Plus } from "lucide-react"
 import StatusLabelV1 from "../../components/StatusLabelV1"
 import StatusLabelV2 from "../../components/StatusLabelV2"
 import CustomerCombobox from "./components/CustomerCombobox"
+import Tooltip from "../../components/Tooltip"
 
 const discountColumns = Array.from({ length: 10 }, (_, index) => ({
     field: `sDisc${index + 1}`,
@@ -213,14 +214,7 @@ function SalesOrders () {
 
     return(
         <div className="flex flex-col gap-2 h-full">
-            <div className="flex items-center justify-between gap-3">
-                <h1 className="text-2xl text-text">Sales Orders</h1>
-                <button type="button" onClick={() => navigate("/orders/sales_orders/new")}
-                    className="flex cursor-pointer items-center gap-2 rounded-lg bg-accent px-3 py-2 font-semibold hover:bg-accent-light focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-strong">
-                    <Plus size={18} aria-hidden="true" />New Sales Order
-                </button>
-            </div>
-
+            
             {/* Filter Controls */}
             <div className="flex flex-row items-start gap-5 p-2 border border-border-soft rounded-lg bg-background">
                 <CustomerCombobox 
@@ -297,6 +291,17 @@ function SalesOrders () {
                         Retry customer search
                     </button>
                 </div>}
+            </div>
+            
+            {/* Actions */}
+            <div className="flex flex-row items-start gap-5 border border-border-soft rounded-lg bg-background">
+                <div className="relative group rounded-l-lg hover:bg-background-darker">
+                    <button type="button" aria-label="Add New Sales Order" onClick={() => navigate("/orders/sales_orders/new")}
+                        className="flex items-center justify-center w-10 h-10 cursor-pointer">
+                        <Plus size={25} aria-hidden="true" />
+                    </button>
+                    <Tooltip text="Add New Sales Order" />
+                </div>
             </div>
 
             {/* Main Table */}

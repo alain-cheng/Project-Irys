@@ -38,7 +38,9 @@ pub async fn get_customer_area_options(pool: &Pool) -> anyhow::Result<Vec<Lookup
         .await
         .context("Failed to retrieve database connection")?;
     let rows = client.query(
-        "SELECT AreaCode AS Id, AreaName AS Name FROM dbo.CustomerArea ORDER BY AreaName, AreaCode;",
+        "   SELECT AreaCode AS Id, AreaName AS Name 
+            FROM dbo.CustomerArea 
+            ORDER BY AreaName, AreaCode;",
         &[],
     ).await?.into_first_result().await?;
     rows.into_iter().map(lookup_from_row).collect()

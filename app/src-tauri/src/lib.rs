@@ -39,6 +39,7 @@ pub fn run() {
         commands::item_commands::add_item,
         commands::item_commands::get_item_by_id,
         commands::item_commands::get_all_items,
+        commands::item_lookup_commands::get_category_options,
         commands::item_commands::update_item,
         commands::item_commands::delete_item_by_id,
         commands::supplier_commands::add_supplier,

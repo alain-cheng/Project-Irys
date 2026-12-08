@@ -82,6 +82,7 @@ function renderSalesOrders() {
         <MemoryRouter initialEntries={["/orders/sales_orders"]}>
             <Routes>
                 <Route path="/orders/sales_orders" element={<SalesOrders />} />
+                <Route path="/orders/sales_orders/new" element={<h1>Create sales order page</h1>} />
                 <Route path="/orders/sales_orders/:salesOrderId" element={<SalesOrderDetails />} />
             </Routes>
         </MemoryRouter>
@@ -98,6 +99,14 @@ describe("SalesOrders Main Table", () => {
         renderSalesOrders()
         expect(invoke).toHaveBeenCalledWith("get_all_sales_orders")
         expect(screen.getByRole("status")).toHaveTextContent("Loading sales orders...")
+    })
+
+    test("opens the creation page using the add action button", async () => {
+        const user = userEvent.setup()
+        mockBackend([])
+        renderSalesOrders()
+        await user.click(screen.getByRole("button", { name: "Add New Sales Order", exact: true }))
+        expect(await screen.findByRole("heading", { name: "Create sales order page" })).toBeInTheDocument()
     })
 
     test("Displays every backend column, status labels, and remaining raw lookup IDs", async () => {

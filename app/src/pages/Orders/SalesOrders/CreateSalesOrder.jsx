@@ -249,8 +249,8 @@ export default function CreateSalesOrder() {
                     </div>
                 </fieldset>
                 <div className="mt-4 flex justify-end gap-2">
-                    <button type="button" disabled={saving} onClick={() => navigate("/orders/sales_orders")} className={buttonClass}>Discard</button>
-                    <button type="submit" disabled={loading || saving || Boolean(loadError)} className={`${buttonClass} bg-accent font-semibold hover:bg-accent-light`}>{saving ? "Saving..." : "Save Sales Order"}</button>
+                    <button type="button" disabled={saving} onClick={() => navigate("/orders/sales_orders")} className={`${buttonClass} bg-background`}>Discard</button>
+                    <button type="submit" disabled={loading || saving || Boolean(loadError)} className={`${buttonClass} bg-accent font-semibold hover:bg-accent-light`}>{saving ? "Saving..." : "Create"}</button>
                 </div>
             </form>
         </div>
