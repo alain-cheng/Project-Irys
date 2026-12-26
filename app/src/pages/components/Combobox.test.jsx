@@ -17,6 +17,29 @@ function ControlledCombobox({ onChange = () => {}, ...props }) {
 }
 
 describe("Combobox", () => {
+    test("optionally displays the full label while keeping ID values and allowing changes", async () => {
+        const user = userEvent.setup()
+        const onChange = vi.fn()
+        render(<ControlledCombobox showSelectedLabel onChange={onChange} />)
+        const input = screen.getByRole("combobox", { name: "Area" })
+        await user.type(input, "Cent")
+        await user.click(screen.getByRole("option", { name: "Central (#0)" }))
+        expect(input).toHaveValue("Central (#0)")
+        await user.tab()
+        expect(input).toHaveValue("Central (#0)")
+        expect(onChange).toHaveBeenLastCalledWith(0)
+        expect(document.querySelector('input[name="areaId"]')).toHaveValue("0")
+        await user.clear(input)
+        await user.type(input, "North (#13)")
+        await user.tab()
+        expect(input).toHaveValue("North (#13)")
+        expect(onChange).toHaveBeenLastCalledWith(13)
+        expect(input).toHaveAttribute("aria-invalid", "false")
+        await user.click(screen.getByRole("button", { name: "Clear Area" }))
+        expect(input).toHaveValue("")
+        expect(onChange).toHaveBeenLastCalledWith(null)
+    })
+
     test("searches names and IDs, supports keyboard selection of ID zero, and clears", async () => {
         const user = userEvent.setup()
         const onChange = vi.fn()

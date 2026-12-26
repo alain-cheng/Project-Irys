@@ -12,21 +12,23 @@ const defaultName = entry => entry.name
  *
  * @param {Object} props
  * @param {Object[]} [props.entries=[]] Available records; defaults to objects with id and name fields.
- * @param {number|string|null} [props.value=null] Controlled selected ID; displayed after selection. Null clears it.
+ * @param {number|string|null} [props.value=null] Controlled selected ID. Null clears it.
  * @param {function(number|string|null): void} props.onChange Updates the parent ID; receives null for cleared or unmatched text.
  * @param {function(boolean): void} [props.onValidityChange] Reports whether typed text is empty or matches a unique record, or a selection was accepted.
  * @param {function(Object): (number|string)} [props.getOptionId] Extracts a unique ID; defaults to entry.id. Match the type used by value.
  * @param {function(Object): string} [props.getOptionName] Extracts the searchable display name; defaults to entry.name.
+ * @param {function(Object): string} [props.getOptionSearchText] Optional extra searchable text, such as a customer code; does not change the displayed label.
  * @param {string} props.label Accessible input name, also used in button labels and validation messages.
  * @param {string} [props.id] Input ID for an external label; otherwise an ID is generated.
  * @param {string} [props.name] Optional hidden form input name containing the valid selected ID, otherwise empty.
  * @param {boolean} [props.disabled=false] Disables typing, clearing, and selection.
  * @param {boolean} [props.loading=false] Disables interaction and shows a loading placeholder while entries load.
+ * @param {boolean} [props.showSelectedLabel=false] Displays Name (#ID) after selection instead of only the ID; onChange still receives the ID.
  */
 export default function Combobox({
     entries = [], value = null, onChange, onValidityChange,
-    getOptionId = defaultId, getOptionName = defaultName,
-    label, name, id: inputId, disabled = false, loading = false,
+    getOptionId = defaultId, getOptionName = defaultName, getOptionSearchText,
+    label, name, id: inputId, disabled = false, loading = false, showSelectedLabel = false,
 }) {
     const generatedId = useId()
     const id = inputId ?? generatedId
@@ -34,13 +36,15 @@ export default function Combobox({
     const [draft, setDraft] = useState(null)
     const [open, setOpen] = useState(false)
     const [activeIndex, setActiveIndex] = useState(-1)
+    const optionLabel = entry => `${getOptionName(entry) || "Unnamed entry"} (#${getOptionId(entry)})`
+    const selectedEntry = entries.find(entry => getOptionId(entry) === value)
     const currentDraft = draft?.value === value ? draft : null
-    const query = currentDraft?.query ?? String(value ?? "")
+    const selectedDisplay = showSelectedLabel && selectedEntry ? optionLabel(selectedEntry) : String(value ?? "")
+    const query = currentDraft?.query ?? selectedDisplay
     const valid = (currentDraft?.valid ?? true)
         && (value === null || entries.some(entry => getOptionId(entry) === value))
-    const optionLabel = entry => `${getOptionName(entry) || "Unnamed entry"} (#${getOptionId(entry)})`
     const matches = currentDraft
-        ? entries.filter(entry => optionLabel(entry).toLowerCase().includes(query.trim().toLowerCase()))
+        ? entries.filter(entry => `${optionLabel(entry)} ${getOptionSearchText?.(entry) ?? ""}`.toLowerCase().includes(query.trim().toLowerCase()))
         : entries
     const expanded = open && !disabled && !loading
 
@@ -56,7 +60,8 @@ export default function Combobox({
     function changeQuery(text) {
         const normalized = text.trim().toLowerCase()
         const byId = entries.find(entry => String(getOptionId(entry)) === normalized)
-        const byName = entries.filter(entry => String(getOptionName(entry) ?? "").trim().toLowerCase() === normalized)
+        const byName = entries.filter(entry => String(getOptionName(entry) ?? "").trim().toLowerCase() === normalized
+            || (showSelectedLabel && optionLabel(entry).toLowerCase() === normalized))
         const exact = normalized ? byId ?? (byName.length === 1 ? byName[0] : null) : null
         const nextValue = exact ? getOptionId(exact) : null
         const nextValid = !normalized || exact !== null

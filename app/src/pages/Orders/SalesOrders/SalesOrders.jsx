@@ -38,7 +38,7 @@ function SalesOrders () {
     const [statusesLoading, setStatusesLoading] = useState(true)
     const [statusesError, setStatusesError] = useState(null)
     const [statusReloadKey, setStatusReloadKey] = useState(0)
-    const [mainTableMaxHeight, setMainTableMaxHeight] = useState(50)
+    const [mainTableMaxHeight, setMainTableMaxHeight] = useState(75)
 
     const selectedSalesOrder = salesOrdersView.find(order => order.id === selectedSalesOrderId)
     const filteredSalesOrders = salesOrdersView.filter(order =>

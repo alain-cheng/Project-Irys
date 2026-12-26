@@ -2,6 +2,7 @@ import { useEffect, useState } from "react"
 import { useNavigate } from "react-router-dom"
 import { invoke } from "@tauri-apps/api/core"
 import { Plus, Trash2 } from "lucide-react"
+import Combobox from "../../components/Combobox"
 import { formatCents, lineAmountCents, localToday, priceCents, quantityError } from "./utils/salesOrderEntryUtils"
 
 const inputClass = "rounded-lg border border-border-soft bg-background px-3 py-2 outline-none focus:border-accent-strong focus:ring-2 focus:ring-accent-soft disabled:opacity-60"
@@ -14,10 +15,8 @@ export default function CreateSalesOrder() {
     const [loading, setLoading] = useState(true)
     const [loadError, setLoadError] = useState("")
     const [refreshKey, setRefreshKey] = useState(0)
-    const [customerQuery, setCustomerQuery] = useState("")
-    const [itemQuery, setItemQuery] = useState("")
-    const [selectedItem, setSelectedItem] = useState("")
-    const [customerId, setCustomerId] = useState("")
+    const [selectedItem, setSelectedItem] = useState(null)
+    const [customerId, setCustomerId] = useState(null)
     const [orderDate, setOrderDate] = useState(localToday)
     const [poNumber, setPoNumber] = useState("")
     const [remarks, setRemarks] = useState("")
@@ -41,25 +40,25 @@ export default function CreateSalesOrder() {
     const itemMap = new Map(lookups.items.map(item => [item.itemCode, item]))
     const unitMap = new Map(lookups.units.map(unit => [unit.unitCode, unit]))
     const customerName = customer => customer.companyName || customer.contactName || `Customer #${customer.id}`
-    const customers = lookups.customers.filter(customer => `${customer.id} ${customer.customerCode ?? ""} ${customerName(customer)}`.toLowerCase().includes(customerQuery.trim().toLowerCase()))
-    const availableItems = lookups.items.filter(item => !item.isDiscontinued && `${item.itemCode} ${item.itemName}`.toLowerCase().includes(itemQuery.trim().toLowerCase()))
+    const availableItems = lookups.items.filter(item => !item.isDiscontinued && !lines.some(line => line.itemCode === item.itemCode))
+    const selectedItemRecord = availableItems.find(item => item.itemCode === selectedItem)
     const rowAmounts = lines.map(line => lineAmountCents(itemMap.get(line.itemCode)?.sellingPrice, line.quantity))
     const total = rowAmounts.every(amount => amount !== null) ? rowAmounts.reduce((sum, amount) => sum + amount, 0n) : null
-    const selectedCustomer = customerId ? lookups.customers.find(customer => customer.id === Number(customerId)) : undefined
+    const selectedCustomer = lookups.customers.find(customer => customer.id === customerId)
 
     function refresh() {
         setLoading(true)
         setLoadError("")
         setError("")
-        setSelectedItem("")
+        setSelectedItem(null)
         setRefreshKey(key => key + 1)
     }
 
     function addItem() {
-        const id = Number(selectedItem)
-        if (!itemMap.has(id) || lines.some(line => line.itemCode === id)) return
+        if (!selectedItemRecord || loading || saving || loadError || lines.length >= 200) return
+        const id = selectedItemRecord.itemCode
         setLines(previous => [...previous, { itemCode: id, quantity: "1" }])
-        setSelectedItem("")
+        setSelectedItem(null)
         setError("")
     }
 
@@ -104,7 +103,7 @@ export default function CreateSalesOrder() {
             const created = await invoke("create_sales_order_with_details", 
                 { order: 
                     {
-                        customerId: Number(customerId), orderDate, poNumber: poNumber.trim() || null,
+                        customerId, orderDate, poNumber: poNumber.trim() || null,
                         remarks: remarks.trim() || null, notes: notes.trim() || null,
                         items: lines.map(line => ({ 
                             itemCode: line.itemCode, 
@@ -145,14 +144,11 @@ export default function CreateSalesOrder() {
                     <legend className="px-2 font-semibold text-accent-strong">Order information</legend>
 
                     <div className="flex flex-col gap-2">
-                        <label htmlFor="customer-search" className="font-semibold">Search customers</label>
-                        <input id="customer-search" type="search" value={customerQuery} onChange={event => setCustomerQuery(event.target.value)} className={inputClass} placeholder="Name, customer code, or ID" />
                         <label htmlFor="customer-id" className="font-semibold">Customer</label>
-                        <select id="customer-id" required value={customerId} onChange={event => setCustomerId(event.target.value)} className={inputClass}>
-                            <option value="">Select a customer</option>
-                            {selectedCustomer && !customers.some(customer => customer.id === selectedCustomer.id) && <option value={selectedCustomer.id}>{customerName(selectedCustomer)} (#{selectedCustomer.id})</option>}
-                            {customers.map(customer => <option key={customer.id} value={customer.id}>{customerName(customer)} (#{customer.id})</option>)}
-                        </select>
+                        <Combobox key={refreshKey} id="customer-id" label="Customer" showSelectedLabel
+                            entries={lookups.customers} value={customerId} onChange={setCustomerId}
+                            getOptionName={customerName} getOptionSearchText={customer => customer.customerCode ?? ""}
+                            loading={loading} disabled={saving || Boolean(loadError)} />
                         {!loading && !lookups.customers.length && <p>No customers available. Create a customer before recording their order.</p>}
                     </div>
 
@@ -173,16 +169,16 @@ export default function CreateSalesOrder() {
                         <h3 id="requested-items-heading" className="text-accent-strong">Requested items</h3>
                         <p className="text-sm">Stock is shown for reference. Quantities above stock are allowed. Whole units require integers; measured units allow up to three decimal places.</p>
                         <div className="flex flex-col gap-2">
-                            <label htmlFor="item-search" className="font-semibold">Search items</label>
-                            <input id="item-search" type="search" value={itemQuery} onChange={event => { setItemQuery(event.target.value); setSelectedItem("") }} className={inputClass} placeholder="Item name or code" />
                             <label htmlFor="item-picker" className="font-semibold">Item</label>
-                            <div className="flex gap-2">
-                                <select id="item-picker" value={selectedItem} onChange={event => setSelectedItem(event.target.value)} className={`${inputClass} min-w-0 flex-1`}>
-                                    <option value="">Select an item</option>
-                                    {availableItems.map(item => <option key={item.itemCode} value={item.itemCode} disabled={lines.some(line => line.itemCode === item.itemCode)}>{item.itemName} (#{item.itemCode})</option>)}
-                                </select>
+                            <div className="flex items-start gap-2">
+                                <div className="min-w-0 flex-1">
+                                    <Combobox key={refreshKey} id="item-picker" label="Item" showSelectedLabel
+                                        entries={availableItems} value={selectedItem} onChange={setSelectedItem}
+                                        getOptionId={item => item.itemCode} getOptionName={item => item.itemName}
+                                        loading={loading} disabled={saving || Boolean(loadError)} />
+                                </div>
                                 <button type="button" onClick={addItem}
-                                    disabled={!selectedItem || lines.length >= 200 || lines.some(line => line.itemCode === Number(selectedItem))}
+                                    disabled={!selectedItemRecord || lines.length >= 200}
                                     className={`${buttonClass} flex items-center gap-1`}>
                                     <Plus size={16} aria-hidden="true" />Add item
                                 </button>
