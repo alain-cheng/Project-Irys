@@ -589,7 +589,7 @@ ITEMS.ITMGRP]]></comment>
 			<column name="ItemName" type="varchar" length="255" mandatory="y" />
 			<column name="Remarks" type="varchar(max)" />
 			<column name="ItemGroupId" type="int" />
-			<column name="UnitsInStock" type="int" mandatory="y" >
+			<column name="UnitsInStock" type="decimal" length="18" decimal="3" mandatory="y" >
 				<defo><![CDATA[0]]></defo>
 			</column>
 			<column name="ReturnStocks" type="int" >
@@ -1343,6 +1343,7 @@ PURCHASES.USER]]></comment>
 			</index>
 		</table>
 		<table name="SalesOrderDetails" prior="SalesOrderDet" generator_rows="337" >
+			<column name="ReservedQuantity" type="decimal" length="18" decimal="3" mandatory="y"><defo><![CDATA[0]]></defo></column>
 			<comment><![CDATA[LEGACY.dbo.S_ORDERDETAILS > IRYS.dbo.SalesOrderDetails]]></comment>
 			<column name="Id" type="int" mandatory="y" >
 				<identity><![CDATA[IDENTITY ( 1 , 1 )]]></identity>
@@ -2388,7 +2389,7 @@ CREATE  TABLE IRYS.dbo.Items (
 	ItemName             varchar(255)      NOT NULL,
 	Remarks              varchar(max)      NULL,
 	ItemGroupId          int      NULL,
-	UnitsInStock         int  CONSTRAINT DF_Items_UnitsInStock DEFAULT 0    NOT NULL,
+	UnitsInStock         decimal(18,3)  CONSTRAINT DF_Items_UnitsInStock DEFAULT 0    NOT NULL,
 	ReturnStocks         int  CONSTRAINT DF_Items_ReturnStocks DEFAULT 0    NULL,
 	UnitCode             int      NULL,
 	BasePrice            float  CONSTRAINT DF_Items_BasePrice DEFAULT 0    NOT NULL,
@@ -2560,7 +2561,8 @@ GO
 ---------------------------------------------------
 ---              SalesOrderDetails              ---
 ---------------------------------------------------
-CREATE  TABLE IRYS.dbo.SalesOrderDetails ( 
+CREATE  TABLE IRYS.dbo.SalesOrderDetails (
+	ReservedQuantity     decimal(18,3) DEFAULT 0 NOT NULL,
 	Id                   int    IDENTITY ( 1 , 1 )  NOT NULL,
 	SalesOrderId         int      NULL,
 	Quantity             int      NOT NULL,

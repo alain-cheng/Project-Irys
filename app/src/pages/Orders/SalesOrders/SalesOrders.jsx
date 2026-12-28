@@ -3,15 +3,10 @@ import { useLocation, useNavigate } from "react-router-dom"
 import { invoke } from "@tauri-apps/api/core"
 import { Plus } from "lucide-react"
 
-import StatusLabelV1 from "../../components/StatusLabelV1"
+import SalesOrderItemsTable from "./components/SalesOrderItemsTable"
 import StatusLabelV2 from "../../components/StatusLabelV2"
 import CustomerCombobox from "./components/CustomerCombobox"
 import Tooltip from "../../components/Tooltip"
-
-const discountColumns = Array.from({ length: 10 }, (_, index) => ({
-    field: `sDisc${index + 1}`,
-    label: `SDisc${index + 1}`,
-}))
 
 function SalesOrders () {
     const navigate = useNavigate()
@@ -381,71 +376,10 @@ function SalesOrders () {
             </div>
 
             {/* Sub table */}
-            <div className="min-h-0 overflow-auto rounded-lg border border-border-soft">
-                <div className="min-w-full max-h-[calc(100vh-180px)] ">
-                    <table aria-label="Sales order items" className="min-w-full">
-
-                        <thead className="sticky top-0 z-10 border">
-                            <tr>
-                                <th className="sticky left-0 top-0 z-10 ">Item Name</th>
-                                <th>Quantity</th>
-                                <th>Unit Price</th>
-                                <th>Amount</th>
-                                <th>Invoiced</th>
-                                <th>Closed</th>
-                                {discountColumns.map(column => <th key={column.field}>{column.label}</th>)}
-                                <th>Discount Type</th>
-
-                            </tr>
-                        </thead>
-
-                        <tbody className="bg-background">
-                            {selectedSalesOrderId === null && (
-                                <tr>
-                                    <td colSpan={17}>Select a sales order to view its items.</td>
-                                </tr>
-                            )}
-                            {selectedSalesOrderId !== null && detailsLoading && (
-                                <tr>
-                                    <td colSpan={17} role="status">Loading sales order details...</td>
-                                </tr>
-                            )}
-                            {selectedSalesOrderId !== null && detailsError && (
-                                <tr className="bg-red-200">
-                                    <td colSpan={17} role="alert">DB Error: {detailsError}</td>
-                                </tr>
-                            )}
-                            {selectedSalesOrderId !== null && !detailsLoading && !detailsError && salesOrdersItemsView.length === 0 && (
-                                <tr>
-                                    <td colSpan={17}>No details found for this sales order.</td>
-                                </tr>
-                            )}
-                            {selectedSalesOrderId !== null && !detailsLoading && !detailsError && salesOrdersItemsView.map((soi, index) => (
-                                <tr 
-                                    key={soi.id}
-                                    className={`
-                                        ${ index % 2 === 0
-                                                ? ""
-                                                : "bg-background-light"
-                                        }
-                                    `}
-                                >
-                                    <td className="sticky left-0 z-5 ">
-                                        {soi.itemCode == null ? "-" : itemNames[soi.itemCode] ?? "Loading..."}
-                                    </td>
-                                    <td>{soi.quantity}</td>
-                                    <td>{soi.unitPrice.toFixed(2)}</td>
-                                    <td>{soi.amount == null ? "-" : soi.amount.toFixed(2)}</td>
-                                    <td>{soi.invoiced ?? "-"}</td>
-                                    <td><StatusLabelV1 status={soi.isClosed}/></td>
-                                    {discountColumns.map(column => <td key={column.field}>{soi[column.field] ?? "-"}</td>)}
-                                    <td>{soi.sDiscId}</td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>    
-                </div>
-            </div>
+            <SalesOrderItemsTable key={selectedSalesOrderId ?? "none"}
+                orderId={selectedSalesOrderId} items={salesOrdersItemsView}
+                loading={detailsLoading} error={detailsError} itemNames={itemNames}
+                onUpdated={updated => setSalesOrdersItemsView(previous => previous.map(detail => detail.id === updated.id ? updated : detail))} />
 
             {/* TODO */}
             {selectedSalesOrder && (

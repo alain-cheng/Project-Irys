@@ -9,7 +9,7 @@ use crate::models::sales_order_detail::{
 };
 
 /// Shared field mapping for all SalesOrderDetails queries.
-fn sales_order_detail_from_row(row: Row) -> anyhow::Result<SalesOrderDetail> {
+pub(super) fn sales_order_detail_from_row(row: Row) -> anyhow::Result<SalesOrderDetail> {
     Ok(SalesOrderDetail {
         id: row
             .try_get::<i32, _>("Id")?
@@ -57,7 +57,12 @@ pub async fn add_sales_order_detail(
         None,
     )
     .await?;
-    let result = insert_sales_order_detail(transaction.client(), sales_order_detail).await;
+    let result = Box::pin(async {
+        anyhow::ensure!(!sales_order_detail.is_closed && sales_order_detail.invoiced.unwrap_or(0.0) == 0.0,
+            "New details must start OPEN without reservations; use reservation confirmation afterward.");
+        super::sales_order_entry_service::validate_quantity_for_item(transaction.client(), sales_order_detail.item_code, sales_order_detail.quantity, sales_order_detail.invoiced).await?;
+        insert_sales_order_detail(transaction.client(), sales_order_detail).await
+    }).await;
 
     transaction
         .finish(pool, result, |value| Some(value.id))
@@ -165,8 +170,18 @@ pub async fn update_sales_order_detail(
     .await?;
     let result = Box::pin(async {
         let client = transaction.client();
-        super::sales_order_entry_service::validate_quantity_for_item(client, sales_order_detail.item_code, sales_order_detail.quantity, sales_order_detail.invoiced).await?;
-
+        let existing = client.query("SELECT SalesOrderId, ItemCode, CAST(Quantity AS float) AS Quantity, CAST(Invoiced AS float) AS Invoiced, isClosed, CAST(ReservedQuantity AS float) AS ReservedQuantity FROM dbo.SalesOrderDetails WITH (UPDLOCK,HOLDLOCK) WHERE Id=@P1;", &[&id]).await?.into_row().await?;
+        if let Some(row) = existing {
+            anyhow::ensure!(row.try_get::<f64,_>("Invoiced")? == sales_order_detail.invoiced
+                && row.try_get::<bool,_>("isClosed")? == Some(sales_order_detail.is_closed),
+                "Use reservation confirmation to change Invoiced or detail status.");
+            if row.try_get::<f64,_>("ReservedQuantity")?.unwrap_or(0.0) > 0.0 {
+                anyhow::ensure!(row.try_get::<i32,_>("ItemCode")? == sales_order_detail.item_code
+                    && row.try_get::<i32,_>("SalesOrderId")? == sales_order_detail.sales_order_id
+                    && row.try_get::<f64,_>("Quantity")? == Some(sales_order_detail.quantity),
+                    "Release the reservation before changing its item, order, or requested quantity.");
+            }
+        }
         super::sales_order_entry_service::validate_quantity_for_item(client, sales_order_detail.item_code, sales_order_detail.quantity, sales_order_detail.invoiced).await?;
 
 
@@ -251,6 +266,10 @@ pub async fn delete_sales_order_detail_by_id(
     let result = Box::pin(async {
         let client = transaction.client();
 
+        let reserved = client.query("SELECT CAST(ReservedQuantity AS float) AS ReservedQuantity FROM dbo.SalesOrderDetails WITH (UPDLOCK,HOLDLOCK) WHERE Id=@P1;", &[&id]).await?.into_row().await?;
+        if let Some(row) = reserved {
+            anyhow::ensure!(row.try_get::<f64,_>("ReservedQuantity")?.unwrap_or(0.0) == 0.0, "Release the reservation before deleting this detail.");
+        }
         let result = client
             .execute("DELETE FROM dbo.SalesOrderDetails WHERE Id = @P1;", &[&id])
             .await

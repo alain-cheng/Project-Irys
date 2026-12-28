@@ -72,7 +72,7 @@ fn run() {
                 anyhow::ensure!(!detail.is_closed && detail.invoiced == Some(0.0) && detail.s_disc_id == "Net");
                 anyhow::ensure!([detail.s_disc1,detail.s_disc2,detail.s_disc3,detail.s_disc4,detail.s_disc5,detail.s_disc6,detail.s_disc7,detail.s_disc8,detail.s_disc9,detail.s_disc10].iter().all(|value| *value == Some(0)));
             }
-            anyhow::ensure!(item_service::get_item_by_id(&pool, chair.item_code).await?.context("Missing chair")?.units_in_stock == 1);
+            anyhow::ensure!(item_service::get_item_by_id(&pool, chair.item_code).await?.context("Missing chair")?.units_in_stock == 1.0);
             let mut client = pool.get().await?;
             let count: i32 = client.query("SELECT COUNT(*) AS n FROM dbo.AuditLogs WHERE CorrelationId=@P1 AND Action='CREATE' AND Outcome='SUCCESS' AND EntityType IN ('SalesOrders','SalesOrderDetails');", &[&audit.correlation_id]).await?.into_row().await?.context("Missing audit count")?.get("n").context("Missing count")?;
             anyhow::ensure!(count == 3, "Parent and child audit events must share one correlation ID");

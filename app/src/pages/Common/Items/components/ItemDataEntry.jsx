@@ -15,7 +15,7 @@ const fieldGroups = [
     {
         label: "Stock Levels",
         fields: [
-            { name: "unitsInStock", label: "In Stock", type: "number", integer: true },
+            { name: "unitsInStock", label: "In Stock", type: "number" },
             { name: "returnStocks", label: "Bad Stock", type: "number", integer: true },
         ],
     },

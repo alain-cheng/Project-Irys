@@ -12,7 +12,7 @@ pub(super) fn snapshot_columns(entity: AuditEntity) -> &'static str {
         AuditEntity::Suppliers => "Id, SupplierName, Balance, PurchaseBalance, Credit",
         AuditEntity::Orders => "Id, CustomerId, InvoiceNumber, EmployeeId, OrderDate, DeliveryDate, isPaid, DueDate, TermCode, Total, DeliveredBy, PackedBy, OrderStatusId, Balance, Salesman, [User], Returns, AmountPaid, BIR, ShipperId, Adjust, OrderProfit, OrderFree, SalesOrderId, CreditsApplied, Consign, DRNumber, Commission, SINumber, SIDate, SIBalance, SINetAmount, PONumber, BeginningBalance, WTax, Cancelled, WarehouseId, Rebate, CommissionPaid, CommissionDate, NoCommission, ReferenceNumber, CommissionAmount, CommissionFixed, Collector, isCommissionComputable, DatePaid, CollectedAmount, isHeavy, Err, PaymentModeId, Driver, Helper, Truck",
         AuditEntity::SalesOrders => "Id, CustomerId, OrderDate, OrderStatusId, Total, Salesman, PONumber, TermCode, ShipperId, [User], EmployeeId",
-        AuditEntity::SalesOrderDetails => "Id, SalesOrderId, Quantity, ItemCode, UnitPrice, Amount, Invoiced, isClosed, SDisc1, SDisc2, SDisc3, SDisc4, SDisc5, SDisc6, SDisc7, SDisc8, SDisc9, SDisc10, SDiscId",
+        AuditEntity::SalesOrderDetails => "Id, SalesOrderId, Quantity, ItemCode, UnitPrice, Amount, Invoiced, ReservedQuantity, isClosed, SDisc1, SDisc2, SDisc3, SDisc4, SDisc5, SDisc6, SDisc7, SDisc8, SDisc9, SDisc10, SDiscId",
         AuditEntity::OrderStatuses => "Id, StatusName",
     }
 }
@@ -173,6 +173,24 @@ impl AuditTransaction {
 
     pub fn client(&mut self) -> &mut Client {
         self.connection.as_mut().expect("Active audit connection")
+    }
+
+    /// Lock and capture a child record before an update in this transaction.
+    pub async fn capture_update(&mut self, entity: AuditEntity, id: i32) -> anyhow::Result<String> {
+        Ok(snapshot(self.client(), entity, id).await?
+            .context("Record missing before child update")?.data)
+    }
+
+    pub async fn record_updated(&mut self, context: &AuditContext, entity: AuditEntity, id: i32, before: String) -> anyhow::Result<()> {
+        let after = snapshot(self.client(), entity, id).await?
+            .context("Record missing after child update")?.data;
+        if before != after {
+            let mut event = AuditEvent::new(context, AuditAction::Update, entity, Some(id), AuditOutcome::Success);
+            event.before_data = Some(before);
+            event.after_data = Some(after);
+            insert(self.client(), &event).await?;
+        }
+        Ok(())
     }
 
     /// Append a child insert to this transaction; the parent finish commits all events.

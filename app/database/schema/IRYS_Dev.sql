@@ -563,7 +563,7 @@ CREATE  TABLE IRYS_Dev.dbo.Items (
 	ItemName             varchar(255)      NOT NULL,
 	Remarks              varchar(max)      NULL,
 	ItemGroupId          int      NULL,
-	UnitsInStock         int  CONSTRAINT DF_Items_UnitsInStock DEFAULT 0    NOT NULL,
+	UnitsInStock         decimal(18,3)  CONSTRAINT DF_Items_UnitsInStock DEFAULT 0    NOT NULL,
 	ReturnStocks         int  CONSTRAINT DF_Items_ReturnStocks DEFAULT 0    NULL,
 	UnitCode             int      NULL,
 	BasePrice            float  CONSTRAINT DF_Items_BasePrice DEFAULT 0    NOT NULL,
@@ -791,7 +791,8 @@ GO
 ---------------------------------------------------
 ---              SalesOrderDetails              ---
 ---------------------------------------------------
-CREATE  TABLE IRYS_Dev.dbo.SalesOrderDetails ( 
+CREATE  TABLE IRYS_Dev.dbo.SalesOrderDetails (
+	ReservedQuantity     decimal(18,3) CONSTRAINT DF_SalesOrderDetails_ReservedQuantity DEFAULT 0 NOT NULL,
 	Id                   int    IDENTITY ( 1 , 1 )  NOT NULL,
 	SalesOrderId         int      NULL,
 	Quantity             decimal(18,3)      NOT NULL,

@@ -20,13 +20,9 @@ creator, totals, invoiced quantities, or discount fields.
 
 New orders always start OPEN, with open lines and zero invoiced quantities. Stock is
 informational: overorders are allowed, and creation does not reserve or deduct stock.
-A Sales Order can become POSTED once all its detail rows have `isClosed = 1` and
-an Invoice (an `Orders` record linked through `SalesOrderId`) has been created.
-The Sales Order becomes CLOSED only after shipment and full customer payment.
-Detail rows use the existing `isClosed` bit; they do not need a POSTED status.
-These transitions are deferred until fulfillment, invoicing, shipment, and payment
-workflows can enforce these conditions. The generic Sales Order update endpoint
-currently refuses status changes to prevent bypassing them.
+The planned transitions and reservation handling are described below. The generic
+Sales Order update endpoint currently refuses status changes to prevent bypassing
+the future fulfillment, invoicing, shipment, and payment workflows.
 
 Units now have an explicit `AllowsFractional` flag. Seeded kilograms, grams, liters,
 milliliters, meters, square meters, and cubic meters allow three decimal places.
@@ -34,8 +30,8 @@ Pieces, units, pairs, sets, containers, and unknown units require whole quantiti
 new units default to whole quantities. Quantity must be positive and at most
 1,000,000,000; each order supports 1–200 distinct items. Both UI and backend enforce
 the unit policy. SalesOrderDetails `Quantity` and `Invoiced` use `decimal(18,3)` storage
-and numeric JSON contracts. Inventory stock columns are still integers; fractional
-stock accounting will need to be addressed with the later fulfillment workflow.
+and numeric JSON contracts. `Items.UnitsInStock` now uses `decimal(18,3)` to support
+fractional reservations; `ReturnStocks` remains an integer.
 
 Fresh database setup uses the updated schema and seeds. To upgrade an existing
 development database **without dropping its data**, run this from `app`:
@@ -60,3 +56,34 @@ fractional/whole quantity rules, stock overorders, prices, OPEN defaults, correl
 audit records, and rollback when a child audit insert fails. A temporary trigger is
 scoped to its test actor/item and removed afterward. Test business records are removed;
 the dedicated `so_entry_test_*` user remains inactive with its audit history retained.
+
+## Sales Order Lifecycle
+
+- **OPEN:** The customer's request has been recorded. Creation does not reserve or
+  deduct stock, and requested quantities may exceed stock on hand. Employees arrange
+  and physically set aside goods for the Sales Order while it is being processed.
+- **Detail CLOSED (`isClosed = 1`):** Confirm records the quantity set aside in
+  `Invoiced`. Full reservations close automatically; partial reservations remain
+  OPEN. An explicit override can keep a full line OPEN or close a partial line.
+  CLOSED does not mean shipped; details do not have a POSTED status.
+- **POSTED:** All detail lines must be CLOSED and an invoice (`Orders` record linked
+  through `SalesOrderId`) must exist. Goods awaiting dispatch remain physically on
+  hand and reserved for this order, unavailable to other orders.
+- **Available stock:** In this implementation, `Items.UnitsInStock` represents
+  unreserved available stock. Confirm deducts only the change from the detail's
+  `ReservedQuantity`; reducing a reservation returns the difference to availability.
+  Reconfirming the same quantity or changing only the status does not deduct again.
+- **Dispatch (future):** Move reserved goods to dispatched quantities without
+  deducting available stock a second time. Goods physically in the warehouse include
+  available stock plus goods reserved but not yet dispatched.
+- **CLOSED:** The Sales Order is complete only after shipment and full customer
+  payment. Closing the order does not deduct stock again.
+- **Implementation status:** The Sales Orders sub-table supports one edited row at a
+  time: pencil, Invoiced quantity, status choice, Confirm, or Discard. Confirm uses a
+  transaction to update the detail and item, rejects insufficient stock and stale edits,
+  and audits both changes. Whole-unit and three-decimal measured-unit rules apply.
+  Reservations can change only while the parent is OPEN and has no invoice. Reopening
+  a detail retains its reservation; confirm zero to release it. Reserved details must
+  be released before deletion or changes to their item, order, or requested quantity.
+  Warehouse staff still physically set aside the goods. Posting, dispatch, payments,
+  location tracking, and broader shortage workflows remain future work.

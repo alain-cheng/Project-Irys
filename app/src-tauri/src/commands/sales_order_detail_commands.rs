@@ -9,6 +9,16 @@ use crate::models::sales_order_detail::{
 use crate::services::sales_order_detail_service;
 
 #[tauri::command]
+pub async fn confirm_sales_order_detail_reservation(
+    pool: State<'_, Pool>, session: State<'_, AuthSession>, id: i32,
+    reservation: crate::models::sales_order_reservation::ConfirmReservation,
+) -> Result<SalesOrderDetail, String> {
+    let audit = auth_service::authorize(pool.inner(), session.inner(), "so_details.update", Some(id)).await.map_err(|e| e.to_string())?;
+    auth_service::authorize(pool.inner(), session.inner(), "items.update", None).await.map_err(|e| e.to_string())?;
+    crate::services::sales_order_reservation_service::confirm(pool.inner(), &audit, id, reservation).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 pub async fn add_sales_order_detail(
     pool: State<'_, Pool>,
     session: State<'_, AuthSession>,

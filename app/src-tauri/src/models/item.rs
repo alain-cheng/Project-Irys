@@ -7,7 +7,7 @@ pub struct Item {
     pub item_name: String,
     pub remarks: Option<String>,
     pub item_group_id: Option<i32>,
-    pub units_in_stock: i32,
+    pub units_in_stock: f64,
     pub return_stocks: Option<i32>,
     pub unit_code: Option<i32>,
     pub base_price: f64,
@@ -101,7 +101,7 @@ pub struct NewItem {
     pub remarks: Option<String>,
     pub item_group_id: Option<i32>,
     #[serde(default)]
-    pub units_in_stock: i32,
+    pub units_in_stock: f64,
     #[serde(default = "default_optional_zero")]
     pub return_stocks: Option<i32>,
     pub unit_code: Option<i32>,
@@ -270,7 +270,7 @@ pub struct UpdateItem {
     pub item_name: String,
     pub remarks: Option<String>,
     pub item_group_id: Option<i32>,
-    pub units_in_stock: i32,
+    pub units_in_stock: f64,
     pub return_stocks: Option<i32>,
     pub unit_code: Option<i32>,
     pub base_price: f64,
@@ -382,7 +382,7 @@ mod tests {
         assert_eq!(item.unit_code, Some(16));
         assert_eq!(item.category_id, Some(1));
         assert_eq!(item.supplier_id, Some(1));
-        assert_eq!(item.units_in_stock, 0);
+        assert_eq!(item.units_in_stock, 0.0);
         assert_eq!(item.base_price, 0.0);
         assert!(!item.is_discontinued);
         assert_eq!(item.item_group_id, None);
@@ -469,7 +469,7 @@ mod tests {
         payload["itemName"] = serde_json::json!("Test");
         payload["remarks"] = serde_json::json!(null);
         payload["itemGroupId"] = serde_json::json!(null);
-        payload["unitsInStock"] = serde_json::json!(1);
+        payload["unitsInStock"] = serde_json::json!(1.25);
         payload["returnStocks"] = serde_json::json!(null);
         payload["unitCode"] = serde_json::json!(null);
         payload["basePrice"] = serde_json::json!(0.0);

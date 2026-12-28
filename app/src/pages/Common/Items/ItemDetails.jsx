@@ -412,7 +412,7 @@ function ItemDetails () {
                                                 <td className="w-48 font-semibold whitespace-nowrap">{label}</td>
                                                 <td className="w-full">
                                                     {isEditing ? (
-                                                        <input type="number" name={field} aria-label={label} value={formData[field]} onChange={handleFieldChange} required={field === "unitsInStock"} min={0} max={2147483647} step={1} disabled={isSaving} className="w-full min-w-0 rounded border border-border-soft bg-background px-2 py-1 outline-none focus:border-accent-strong" />
+                                                        <input type="number" name={field} aria-label={label} value={formData[field]} onChange={handleFieldChange} required={field === "unitsInStock"} min={0} max={2147483647} step={field === "unitsInStock" ? "0.001" : 1} disabled={isSaving} className="w-full min-w-0 rounded border border-border-soft bg-background px-2 py-1 outline-none focus:border-accent-strong" />
                                                     ) : item[field] ?? "-"}
                                                 </td>
                                                 <td>

@@ -18,7 +18,7 @@ fn item_from_row(row: Row) -> anyhow::Result<Item> {
         remarks: row.try_get::<&str, _>("Remarks")?.map(str::to_owned),
         item_group_id: row.try_get::<i32, _>("ItemGroupId")?,
         units_in_stock: row
-            .try_get::<i32, _>("UnitsInStock")?
+            .try_get::<f64, _>("UnitsInStock")?
             .context("Unexpected NULL value for Item UnitsInStock")?,
         return_stocks: row.try_get::<i32, _>("ReturnStocks")?,
         unit_code: row.try_get::<i32, _>("UnitCode")?,
@@ -195,7 +195,7 @@ pub async fn add_item(pool: &Pool, audit: &AuditContext, item: NewItem) -> anyho
             TempAverageCost, isKit, TermCode
         )
         OUTPUT
-            INSERTED.ItemCode, INSERTED.ItemName, INSERTED.Remarks, INSERTED.ItemGroupId, INSERTED.UnitsInStock,
+            INSERTED.ItemCode, INSERTED.ItemName, INSERTED.Remarks, INSERTED.ItemGroupId, CAST(INSERTED.UnitsInStock AS float) AS UnitsInStock,
             INSERTED.ReturnStocks, INSERTED.UnitCode, INSERTED.BasePrice, INSERTED.SDisc1, INSERTED.SDisc2,
             INSERTED.SDisc3, INSERTED.SDisc4, INSERTED.SDisc5, INSERTED.SDisc6, INSERTED.SDisc7,
             INSERTED.SDisc8, INSERTED.SDisc9, INSERTED.SDisc10, INSERTED.SDiscId, INSERTED.SellingPrice,
@@ -336,7 +336,7 @@ pub async fn get_item_by_id(pool: &Pool, id: i32) -> anyhow::Result<Option<Item>
         .query(
             r#"
         SELECT
-            ItemCode, ItemName, Remarks, ItemGroupId, UnitsInStock,
+            ItemCode, ItemName, Remarks, ItemGroupId, CAST(UnitsInStock AS float) AS UnitsInStock,
             ReturnStocks, UnitCode, BasePrice, SDisc1, SDisc2,
             SDisc3, SDisc4, SDisc5, SDisc6, SDisc7,
             SDisc8, SDisc9, SDisc10, SDiscId, SellingPrice,
@@ -375,7 +375,7 @@ pub async fn get_all_items(pool: &Pool) -> anyhow::Result<Vec<Item>> {
         .query(
             r#"
         SELECT
-            ItemCode, ItemName, Remarks, ItemGroupId, UnitsInStock,
+            ItemCode, ItemName, Remarks, ItemGroupId, CAST(UnitsInStock AS float) AS UnitsInStock,
             ReturnStocks, UnitCode, BasePrice, SDisc1, SDisc2,
             SDisc3, SDisc4, SDisc5, SDisc6, SDisc7,
             SDisc8, SDisc9, SDisc10, SDiscId, SellingPrice,
@@ -514,7 +514,7 @@ pub async fn update_item(
             isKit = @P87,
             TermCode = @P88
         OUTPUT
-            INSERTED.ItemCode, INSERTED.ItemName, INSERTED.Remarks, INSERTED.ItemGroupId, INSERTED.UnitsInStock,
+            INSERTED.ItemCode, INSERTED.ItemName, INSERTED.Remarks, INSERTED.ItemGroupId, CAST(INSERTED.UnitsInStock AS float) AS UnitsInStock,
             INSERTED.ReturnStocks, INSERTED.UnitCode, INSERTED.BasePrice, INSERTED.SDisc1, INSERTED.SDisc2,
             INSERTED.SDisc3, INSERTED.SDisc4, INSERTED.SDisc5, INSERTED.SDisc6, INSERTED.SDisc7,
             INSERTED.SDisc8, INSERTED.SDisc9, INSERTED.SDisc10, INSERTED.SDiscId, INSERTED.SellingPrice,

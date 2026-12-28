@@ -241,15 +241,15 @@ describe("SalesOrders Main Table", () => {
         expect(await table.findByText("Open")).toHaveClass("bg-green-500")
         expect(table.getByText("Closed", { selector: "div" })).toHaveClass("bg-red-500")
         expect(table.getAllByRole("columnheader").map(header => header.textContent)).toEqual([
-            "Item Name", "Quantity", "Unit Price", "Amount", "Invoiced", "Closed",
+            "Actions", "Item Name", "Quantity", "Unit Price", "Amount", "Invoiced", "Closed",
             ...Array.from({ length: 10 }, (_, index) => `SDisc${index + 1}`), "Discount Type",
         ])
         const rows = table.getAllByRole("row").slice(1)
         expect(rows).toHaveLength(2)
         expect(within(rows[0]).getAllByRole("cell").map(cell => cell.textContent)).toEqual([
-            "Database Drill", "2", "2200.00", "4400.00", "1", "Open", "0", "-", "3", "4", "5", "6", "7", "8", "9", "10", "Net",
+            "", "Database Drill", "2", "2200.00", "4400.00", "1", "Open", "0", "-", "3", "4", "5", "6", "7", "8", "9", "10", "Net",
         ])
-        expect(within(rows[1]).getAllByRole("cell").slice(0, 5).map(cell => cell.textContent)).toEqual([
+        expect(within(rows[1]).getAllByRole("cell").slice(1, 6).map(cell => cell.textContent)).toEqual([
             "-", "1", "0.00", "0.00", "-",
         ])
         expect(table.queryByText("9001")).not.toBeInTheDocument()
@@ -381,10 +381,11 @@ describe("SalesOrders Main Table", () => {
         const table = within(screen.getByRole("table", { name: "Sales order items" }))
         await table.findByText("Loading...")
         await user.click(screen.getByText("Second sales order"))
-        await table.findByText("Current Item Name")
+        const currentTable = within(screen.getByRole("table", { name: "Sales order items" }))
+        await currentTable.findByText("Current Item Name")
         await act(async () => { finishFirstName({ itemCode: 15, itemName: "Outdated Item Name" }) })
-        expect(table.getByText("Current Item Name")).toBeInTheDocument()
-        expect(table.queryByText("Outdated Item Name")).not.toBeInTheDocument()
+        expect(currentTable.getByText("Current Item Name")).toBeInTheDocument()
+        expect(currentTable.queryByText("Outdated Item Name")).not.toBeInTheDocument()
     })
 
     test.each(["none", "same", "different"])("Opens the double-clicked order when the prior selection is %s", async initialSelection => {
