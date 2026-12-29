@@ -30,4 +30,6 @@ npm i
 
 4. Open powershell and run `.\database\scripts\setup-dev.ps1`, this will create the development database on localhost and populate it with mock data.
 
-5. Run `npx tauri dev` begin running the app. The application window should open in a moment.
+   **Dev note:** App connects to SQL Server at `localhost:1433`. TCP/IP may be disabled after installation; enable it in **SQL Server Configuration Manager**, configure TCP port `1433` (clear TCP Dynamic Ports), and restart the SQL Server instance.
+
+5. Run `npx tauri dev` to begin running the application. The IRYS window should open in a moment.
