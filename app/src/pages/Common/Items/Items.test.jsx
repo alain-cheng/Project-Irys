@@ -43,6 +43,11 @@ function mockBackend(items = []) {
     const commands = {
         get_all_items: vi.fn().mockResolvedValue(items),
         get_category_options: vi.fn().mockResolvedValue(mockCategories),
+        get_item_entry_options: vi.fn().mockResolvedValue({
+            units: [{ unitCode: 1, unitName: "Piece", allowsFractional: false }, { unitCode: 16, unitName: "Kilogram", allowsFractional: true }],
+            categories: mockCategories,
+            suppliers: [{ id: 7, name: "Acme Supply" }, { id: 8, name: "North Supply" }],
+        }),
         add_item: vi.fn(),
         delete_item_by_id: vi.fn(),
         update_item_stock: vi.fn(),
@@ -303,7 +308,8 @@ describe("Items", () => {
         const dialog = within(screen.getByRole("dialog", { name: "Add Item" }))
         await user.type(dialog.getByLabelText("Item Name"), " New Drill ")
         await user.type(dialog.getByLabelText("In Stock"), "12")
-        await user.type(dialog.getByLabelText("Unit Code"), "1")
+        await user.type(dialog.getByRole("combobox", { name: "Unit", exact: true }), "Piece")
+        await user.click(dialog.getByRole("option", { name: "Piece (#1)" }))
         await user.type(dialog.getByLabelText("Wholesale Price"), "125.50")
         await user.type(dialog.getByLabelText("Remarks"), " New stock ")
         await user.click(dialog.getByRole("button", { name: "Add Item" }))
@@ -340,6 +346,78 @@ describe("Items", () => {
         expect(screen.getByText("Database Test Item")).toBeInTheDocument()
     })
 
+    test("selects item references by name and sends only their IDs", async () => {
+        const user = userEvent.setup()
+        const backend = mockBackend([])
+        backend.add_item.mockResolvedValue({ ...mockItem, itemName: "New Cable" })
+        renderItems()
+        await screen.findByText("No items found.")
+        expect(backend.get_item_entry_options).not.toHaveBeenCalled()
+        await user.click(screen.getByRole("button", { name: "Add new item" }))
+        const dialog = within(screen.getByRole("dialog", { name: "Add Item" }))
+        const unit = dialog.getByRole("combobox", { name: "Unit", exact: true })
+        await waitFor(() => expect(unit).toBeEnabled())
+        await user.type(dialog.getByLabelText("Item Name"), "New Cable")
+        await user.type(unit, "Kilo")
+        await user.keyboard("{ArrowDown}{Enter}")
+        expect(unit).toHaveValue("Kilogram (#16)")
+        const category = dialog.getByRole("combobox", { name: "Category", exact: true })
+        await user.type(category, "Electrical")
+        await user.tab()
+        expect(category).toHaveValue("Electrical (#2)")
+        const supplier = dialog.getByRole("combobox", { name: "Supplier", exact: true })
+        await user.type(supplier, "Acme")
+        expect(dialog.getByRole("button", { name: "Add Item", exact: true })).toBeDisabled()
+        await user.click(dialog.getByRole("option", { name: "Acme Supply (#7)" }))
+        expect(supplier).toHaveValue("Acme Supply (#7)")
+        await user.type(dialog.getByLabelText("In Stock"), "2.5")
+        await user.click(dialog.getByRole("button", { name: "Add Item", exact: true }))
+        expect(backend.add_item).toHaveBeenCalledWith({ item: expect.objectContaining({
+            unitCode: 16, categoryId: 2, supplierId: 7, unitsInStock: 2.5,
+        }) })
+    })
+
+    test("rejects invalid reference queries and permits clearing optional selections", async () => {
+        const user = userEvent.setup()
+        const backend = mockBackend([])
+        backend.add_item.mockResolvedValue(mockItem)
+        renderItems()
+        await screen.findByText("No items found.")
+        await user.click(screen.getByRole("button", { name: "Add new item" }))
+        const dialog = within(screen.getByRole("dialog", { name: "Add Item" }))
+        const supplier = dialog.getByRole("combobox", { name: "Supplier", exact: true })
+        await waitFor(() => expect(supplier).toBeEnabled())
+        await user.type(dialog.getByLabelText("Item Name"), "New Item")
+        await user.type(supplier, "99999")
+        expect(dialog.getByRole("button", { name: "Add Item", exact: true })).toBeDisabled()
+        expect(backend.add_item).not.toHaveBeenCalled()
+        await user.click(dialog.getByRole("button", { name: "Clear Supplier" }))
+        await user.click(dialog.getByRole("button", { name: "Add Item", exact: true }))
+        expect(backend.add_item).toHaveBeenCalledWith({ item: expect.objectContaining({
+            supplierId: null, unitCode: null, categoryId: null,
+        }) })
+    })
+
+    test("blocks creation while choices load and retries failed lookups without losing form data", async () => {
+        const user = userEvent.setup()
+        const backend = mockBackend([])
+        const options = backend.get_item_entry_options.getMockImplementation()
+        let failLookup
+        backend.get_item_entry_options.mockReturnValueOnce(new Promise((_, reject) => { failLookup = reject }))
+        renderItems()
+        await screen.findByText("No items found.")
+        await user.click(screen.getByRole("button", { name: "Add new item" }))
+        const dialog = within(screen.getByRole("dialog", { name: "Add Item" }))
+        expect(dialog.getByRole("button", { name: "Add Item", exact: true })).toBeDisabled()
+        await user.type(dialog.getByLabelText("Item Name"), "Keep Me")
+        failLookup("Lookups unavailable")
+        expect(await dialog.findByRole("alert")).toHaveTextContent("Unable to load item choices")
+        backend.get_item_entry_options.mockImplementation(options)
+        await user.click(dialog.getByRole("button", { name: "Retry choices" }))
+        await waitFor(() => expect(dialog.getByRole("button", { name: "Add Item", exact: true })).toBeEnabled())
+        expect(dialog.getByLabelText("Item Name")).toHaveValue("Keep Me")
+    })
+
     test("Rejects whitespace-only item names without submitting", async () => {
         const user = userEvent.setup()
         mockBackend([])
@@ -350,7 +428,7 @@ describe("Items", () => {
         await user.type(dialog.getByLabelText("Item Name"), "   ")
         await user.click(dialog.getByRole("button", { name: "Add Item" }))
         expect(dialog.getByRole("alert")).toHaveTextContent("Enter an item name.")
-        expect(invoke).toHaveBeenCalledTimes(2)
+        expect(invoke).toHaveBeenCalledTimes(3)
     })
 
     test("Disables the form while a new item is being saved", async () => {

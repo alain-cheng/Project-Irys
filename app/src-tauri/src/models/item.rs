@@ -2,6 +2,14 @@ use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 use std::str::FromStr;
 
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ItemEntryOptions {
+    pub units: Vec<crate::models::unit::Unit>,
+    pub categories: Vec<crate::models::lookup_option::LookupOption>,
+    pub suppliers: Vec<crate::models::lookup_option::LookupOption>,
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Item {
