@@ -48,6 +48,15 @@ fn run() {
             drop(client);
             let item = item_service::add_item(&pool, &audit, serde_json::from_value(json!({"itemName":marker,"unitCode":unit,"unitsInStock":3.0,"sellingPrice":10}))?).await?;
             item_id = Some(item.item_code);
+            // Quick stock edits change only counts and reject stale snapshots, including reservation changes.
+            let adjusted = item_service::update_item_stock(&pool, &audit, item.item_code,
+                serde_json::from_value(json!({"unitsInStock":3.125,"returnStocks":2,"expectedUnitsInStock":3,"expectedReturnStocks":0}))?).await?;
+            anyhow::ensure!(adjusted.units_in_stock == 3.125 && adjusted.return_stocks == Some(2)
+                && adjusted.item_name == item.item_name && adjusted.selling_price == item.selling_price && adjusted.unit_code == item.unit_code);
+            item_service::update_item_stock(&pool, &audit, item.item_code,
+                serde_json::from_value(json!({"unitsInStock":4,"returnStocks":0,"expectedUnitsInStock":3,"expectedReturnStocks":0}))?).await.err().context("Stale stock update accepted")?;
+            item_service::update_item_stock(&pool, &audit, item.item_code,
+                serde_json::from_value(json!({"unitsInStock":3,"returnStocks":0,"expectedUnitsInStock":3.125,"expectedReturnStocks":2}))?).await?;
             let open = order_status_service::get_all_order_statuses(&pool).await?.into_iter().find(|status| status.status_name == "OPEN").context("OPEN status required")?.id;
             for _ in 0..2 {
                 let order = sales_order_service::add_sales_order(&pool, &audit, serde_json::from_value(json!({"orderStatusId":open,"poNumber":marker}))?).await?;
@@ -73,6 +82,9 @@ fn run() {
             let mut confirmation = audit.clone(); confirmation.correlation_id = Uuid::new_v4();
             let detail = sales_order_reservation_service::confirm(&pool,&confirmation,id,request(1.25,Some(0.0),false,None)).await?;
             anyhow::ensure!(detail.invoiced == Some(1.25) && !detail.is_closed);
+            anyhow::ensure!(item_service::get_item_by_id(&pool,item.item_code).await?.unwrap().units_in_stock == 1.75);
+            item_service::update_item_stock(&pool, &audit, item.item_code,
+                serde_json::from_value(json!({"unitsInStock":3,"returnStocks":0,"expectedUnitsInStock":3,"expectedReturnStocks":0}))?).await.err().context("Stock dialog overwrote reservation changes")?;
             anyhow::ensure!(item_service::get_item_by_id(&pool,item.item_code).await?.unwrap().units_in_stock == 1.75);
             let mut client = pool.get().await?;
             let count: i32 = client.query("SELECT COUNT(*) AS n FROM dbo.AuditLogs WHERE CorrelationId=@P1 AND Action='UPDATE' AND Outcome='SUCCESS' AND EntityType IN ('Items','SalesOrderDetails');", &[&confirmation.correlation_id]).await?.into_row().await?.unwrap().try_get("n")?.unwrap();

@@ -332,6 +332,10 @@ pub async fn get_item_by_id(pool: &Pool, id: i32) -> anyhow::Result<Option<Item>
         .get()
         .await
         .context("Failed to retrieve database connection.")?;
+    item_by_id(&mut client, id).await
+}
+
+async fn item_by_id(client: &mut deadpool_tiberius::Client, id: i32) -> anyhow::Result<Option<Item>> {
     let row = client
         .query(
             r#"
@@ -363,6 +367,24 @@ pub async fn get_item_by_id(pool: &Pool, id: i32) -> anyhow::Result<Option<Item>
         .into_row()
         .await?;
     row.map(item_from_row).transpose()
+}
+
+/// Change only the two stock columns under the same lock used by reservations.
+pub async fn update_item_stock(pool: &Pool, audit: &AuditContext, id: i32, stock: crate::models::item::UpdateItemStock) -> anyhow::Result<Item> {
+    let mut tx = AuditTransaction::begin(pool, audit, AuditAction::Update, AuditEntity::Items, Some(id)).await?;
+    let result = Box::pin(async {
+        let current = item_by_id(tx.client(), id).await?.context("Item no longer exists.")?;
+        anyhow::ensure!(current.units_in_stock == stock.expected_units_in_stock && current.return_stocks == stock.expected_return_stocks,
+            "Stock changed since this dialog was opened. Reload counts before saving.");
+        let unit = tx.client().query("SELECT AllowsFractional FROM dbo.Units WHERE UnitCode=@P1;", &[&current.unit_code])
+            .await?.into_row().await?;
+        let fractional = unit.map(|row| row.try_get::<bool,_>("AllowsFractional")).transpose()?.flatten().unwrap_or(false);
+        let quantity = stock.validate(fractional)?.to_string();
+        tx.client().execute("UPDATE dbo.Items SET UnitsInStock=CAST(@P1 AS decimal(18,3)), ReturnStocks=@P2 WHERE ItemCode=@P3;",
+            &[&quantity, &stock.return_stocks, &id]).await?;
+        item_by_id(tx.client(), id).await?.context("Item disappeared during stock update")
+    }).await;
+    tx.finish(pool, result, |item| Some(item.item_code)).await
 }
 
 /// Retrieves every item ordered by its identity key, including discontinued items.

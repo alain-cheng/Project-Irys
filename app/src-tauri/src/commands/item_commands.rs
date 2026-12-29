@@ -63,6 +63,16 @@ pub async fn update_item(
 }
 
 #[tauri::command]
+pub async fn update_item_stock(
+    pool: State<'_, Pool>, session: State<'_, AuthSession>, id: i32,
+    stock: crate::models::item::UpdateItemStock,
+) -> Result<Item, String> {
+    let audit = auth_service::authorize(pool.inner(), session.inner(), "items.update", Some(id))
+        .await.map_err(|e| e.to_string())?;
+    item_service::update_item_stock(pool.inner(), &audit, id, stock).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 pub async fn delete_item_by_id(
     pool: State<'_, Pool>,
     session: State<'_, AuthSession>,

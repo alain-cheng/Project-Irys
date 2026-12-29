@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react"
 import { useNavigate, useOutletContext } from "react-router-dom"
 import { invoke } from "@tauri-apps/api/core"
-import { Plus, Search, Trash2, X } from "lucide-react"
+import { LayersPlus, Plus, Search, Trash2, X } from "lucide-react"
 
 import { orderLinks } from "../../../routes/orderLinks"
 
@@ -12,6 +12,7 @@ import Toast from "../../components/Toast"
 import useToast from "../../components/hooks/useToast"
 import ItemDataEntry from "./components/ItemDataEntry"
 import DeleteConfirmation from "./components/DeleteConfirmation"
+import StockUpdateDialog from "./components/StockUpdateDialog"
 
 function Items() {
     const navigate = useNavigate()
@@ -34,6 +35,7 @@ function Items() {
     const [categoryReloadKey, setCategoryReloadKey] = useState(0)
     const [isAddModalOpen, setIsAddModalOpen] = useState(false)
     const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false)
+    const [stockItem, setStockItem] = useState(null)
     const [isSaving, setIsSaving] = useState(false)
     const [isDeleting, setIsDeleting] = useState(false)
     const [actionError, setActionError] = useState(null)
@@ -152,6 +154,14 @@ function Items() {
                     <h1 className="text-2xl text-text mb-5">Items</h1>
 
                     {toast && <Toast message={toast.message} type={toast.type} />}
+                    {stockItem && <StockUpdateDialog key={stockItem.itemCode} item={stockItem}
+                        onClose={() => setStockItem(null)}
+                        onReloaded={updated => setItems(previous => previous.map(item => item.itemCode === updated.itemCode ? updated : item))}
+                        onSaved={updated => {
+                            setItems(previous => previous.map(item => item.itemCode === updated.itemCode ? updated : item))
+                            setStockItem(null)
+                            showToast("Item stock updated.")
+                        }} />}
 
                     <ItemDataEntry
                         isOpen={isAddModalOpen}
@@ -251,6 +261,16 @@ function Items() {
                                 <Plus size={25} aria-hidden="true" />
                             </button>
                             <Tooltip text="Add New Item" />
+                        </div>
+
+                        <div className="relative group hover:bg-background-darker">
+                            <button type="button" aria-label="Update selected item stock"
+                                disabled={!selectedItemRecord || loading || isDeleting}
+                                onClick={() => setStockItem(selectedItemRecord)}
+                                className="flex h-10 w-10 cursor-pointer items-center justify-center disabled:cursor-default disabled:text-gray-300">
+                                <LayersPlus size={25} aria-hidden="true" />
+                            </button>
+                            <Tooltip text={selectedItemRecord ? "Update Selected Item Stock" : "Select an item to update stock"} />
                         </div>
 
                         <div className="relative group hover:bg-background-darker">

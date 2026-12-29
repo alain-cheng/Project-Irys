@@ -1,4 +1,6 @@
+use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
+use std::str::FromStr;
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -365,6 +367,39 @@ fn default_discount_id() -> String {
     "Net".to_owned()
 }
 
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct UpdateItemStock {
+    pub units_in_stock: f64,
+    pub return_stocks: i32,
+    pub expected_units_in_stock: f64,
+    pub expected_return_stocks: Option<i32>,
+}
+
+impl UpdateItemStock {
+    pub fn validate(&self, fractional: bool) -> anyhow::Result<Decimal> {
+        anyhow::ensure!(
+            self.units_in_stock.is_finite()
+                && (0.0..=2_147_483_647.0).contains(&self.units_in_stock),
+            "Stock must be between zero and 2,147,483,647."
+        );
+        anyhow::ensure!(
+            self.return_stocks >= 0,
+            "Bad Stocks must be a non-negative whole number."
+        );
+        let stock = Decimal::from_str(&self.units_in_stock.to_string())?.normalize();
+        anyhow::ensure!(
+            stock.scale() <= 3,
+            "Stock supports at most three decimal places."
+        );
+        anyhow::ensure!(
+            fractional || stock.fract().is_zero(),
+            "This item's unit requires whole-number stock."
+        );
+        Ok(stock)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -650,5 +685,38 @@ mod tests {
             term_code: update.term_code,
         };
         assert_eq!(serde_json::to_value(item).unwrap(), payload);
+    }
+
+    fn stock_request(stock: f64, bad: i32) -> UpdateItemStock {
+        UpdateItemStock {
+            units_in_stock: stock,
+            return_stocks: bad,
+            expected_units_in_stock: 0.0,
+            expected_return_stocks: None,
+        }
+    }
+    #[test]
+    fn stock_validation_preserves_unit_and_precision_rules() {
+        assert!(stock_request(0.0, 0).validate(false).is_ok());
+        assert_eq!(
+            stock_request(2.125, 3).validate(true).unwrap().to_string(),
+            "2.125"
+        );
+        for stock in [-1.0, f64::NAN, f64::INFINITY, 2_147_483_648.0, 1.0001] {
+            assert!(stock_request(stock, 0).validate(true).is_err());
+        }
+        assert!(stock_request(0.5, 0).validate(false).is_err());
+        assert!(stock_request(1.0, -1).validate(true).is_err());
+    }
+    #[test]
+    fn stock_contract_rejects_extra_item_fields_and_fractional_bad_stock() {
+        assert!(serde_json::from_str::<UpdateItemStock>(
+            r#"{"unitsInStock":1,"returnStocks":0.5,"expectedUnitsInStock":1}"#
+        )
+        .is_err());
+        assert!(serde_json::from_str::<UpdateItemStock>(
+            r#"{"unitsInStock":1,"returnStocks":0,"expectedUnitsInStock":1,"sellingPrice":10}"#
+        )
+        .is_err());
     }
 }
