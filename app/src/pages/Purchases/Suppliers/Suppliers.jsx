@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react"
 import { invoke } from "@tauri-apps/api/core"
+import { useNavigate } from "react-router-dom"
 import { Plus, Search, X } from "lucide-react"
 import Tooltip from "../../components/Tooltip"
 import Toast from "../../components/Toast"
@@ -16,6 +17,7 @@ const financialFields = new Set(["balance", "purchaseBalance", "credit"])
 const selectClass = "h-9 rounded-lg border border-border-soft bg-background px-3 py-2 text-xs outline-none focus:ring-2 focus:ring-accent-soft"
 
 function Suppliers() {
+    const navigate = useNavigate()
     const [suppliers, setSuppliers] = useState([])
     const [loading, setLoading] = useState(true)
     const [error, setError] = useState(null)
@@ -137,7 +139,9 @@ function Suppliers() {
                     {!loading && !error && !displayedSuppliers.length && <tr><td colSpan={columns.length}>
                         {searchTerm.trim() ? "No suppliers match your search." : "No suppliers found."}
                     </td></tr>}
-                    {!loading && !error && displayedSuppliers.map((supplier, index) => <tr key={supplier.id} className={index % 2 === 0 ? "bg-background" : "bg-background-light"}>
+                    {!loading && !error && displayedSuppliers.map((supplier, index) => <tr key={supplier.id}
+                        onDoubleClick={() => navigate(`/purchases/suppliers/${supplier.id}`)}
+                        className={`${index % 2 === 0 ? "bg-background" : "bg-background-light"} cursor-pointer transition hover:bg-accent-soft`}>
                         {columns.map(([, field], index) => <td key={field} className={index === 0 ? "sticky left-0 z-5 bg-inherit" : undefined}>
                             {financialFields.has(field) ? supplier[field].toFixed(2) : supplier[field] ?? "-"}
                         </td>)}

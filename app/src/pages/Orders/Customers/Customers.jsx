@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react"
 import { useNavigate, useOutletContext } from "react-router-dom"
-import { Plus, Search, SquarePen, UserRoundX, X } from "lucide-react"
+import { Archive, Plus, Search, SquarePen, UserRoundX, X } from "lucide-react"
 
 import { invoke } from "@tauri-apps/api/core"
 
@@ -8,6 +8,7 @@ import Tooltip from "../../components/Tooltip.jsx"
 import CustomerDataEntry from "./components/CustomerDataEntry.jsx"
 import Toast from "../../components/Toast.jsx"
 import DeleteConfirmation from "./components/DeleteConfirmation.jsx"
+import ArchiveConfirmation from "./components/ArchiveConfirmation"
 
 import useToast from "../../components/hooks/useToast.js"
 
@@ -34,6 +35,9 @@ function Customers() {
     const [isAddModalOpen, setIsAddModalOpen] = useState(false)
     const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false)
     const [isSaving, setIsSaving] = useState(false)
+    const [archiveCustomer, setArchiveCustomer] = useState(null)
+    const [isArchiving, setIsArchiving] = useState(false)
+    const [archiveError, setArchiveError] = useState(null)
     const [customers, setCustomers] = useState(null)
     const [loading, setLoading] = useState(false)
     const [hasLoaded, setHasLoaded] = useState(false)
@@ -65,6 +69,7 @@ function Customers() {
         const query = searchTerm.toLowerCase().trim()
 
         return (customers ?? []).filter(customer => {
+            if (customer.isArchived) return false
             const type = customer.customerType?.trim().toLowerCase() ?? ""
             const matchesType = customerType === "all"
                 || (customerType === "others" ? !["wholesale", "retail"].includes(type) : type === customerType)
@@ -78,6 +83,22 @@ function Customers() {
             return sortDirection === "asc" ? comparison : -comparison
         })
     }, [customers, searchTerm, customerType, sortField, sortDirection])
+
+    const selectedActiveCustomer = filteredView.find(customer => customer.id === selectedCustomer)
+
+    async function handleArchiveCustomer(id) {
+        setArchiveError(null)
+        setIsArchiving(true)
+        try {
+            const archived = await invoke("archive_customer", { id })
+            if (!archived) { setArchiveError(`Customer #${id} no longer exists.`); return }
+            setCustomers(previous => previous?.filter(customer => customer.id !== id) ?? [])
+            setSelectedCustomer(previous => previous === id ? null : previous)
+            setArchiveCustomer(null)
+            showToast("Customer archived.")
+        } catch (error) { setArchiveError(String(error)) }
+        finally { setIsArchiving(false) }
+    }
 
 
     async function handleAddCustomer(newCustomer) {
@@ -133,6 +154,8 @@ function Customers() {
     return(
         <div className="flex flex-col gap-2 h-full">
             <h1 className="text-2xl text-text">Customers</h1>
+            {archiveCustomer && <ArchiveConfirmation customer={archiveCustomer} onClose={() => setArchiveCustomer(null)}
+                onArchive={handleArchiveCustomer} busy={isArchiving} error={archiveError} />}
             
             {/* To summon a toast, see `useToast.js` for example usage */}
             {toast && (
@@ -220,6 +243,16 @@ function Customers() {
                         <Plus size={25}/>
                     </button>
                     <Tooltip text="Add New Customer" />
+                </div>
+
+                {/* Archive */}
+                <div className="group relative hover:bg-background-darker">
+                    <button type="button" aria-label="Archive selected customer" disabled={!selectedActiveCustomer || loading || isArchiving}
+                        onClick={() => { setArchiveError(null); setArchiveCustomer(selectedActiveCustomer) }}
+                        className="flex h-10 w-10 cursor-pointer items-center justify-center disabled:cursor-default disabled:text-gray-300">
+                        <Archive size={25} aria-hidden="true" />
+                    </button>
+                    <Tooltip text={selectedActiveCustomer ? "Archive Selected Customer" : "Select a customer to archive"} />
                 </div>
 
                 {/* Delete Customer */}

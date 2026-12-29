@@ -85,8 +85,8 @@ pub async fn create(
         anyhow::ensure!(!request.items.is_empty() && request.items.len() <= 200, "A Sales Order must contain between 1 and 200 items.");
         anyhow::ensure!(request.po_number.as_ref().map_or(true, |value| value.chars().count() <= 100), "PO number must contain at most 100 characters.");
         anyhow::ensure!(request.remarks.as_ref().map_or(0, String::len) <= 10_000 && request.notes.as_ref().map_or(0, String::len) <= 10_000, "Remarks and notes must not exceed 10,000 characters each.");
-        let customer = tx.client().query("SELECT Id FROM dbo.Customers WITH (HOLDLOCK) WHERE Id=@P1;", &[&request.customer_id]).await?.into_row().await?;
-        anyhow::ensure!(customer.is_some(), "Selected customer no longer exists.");
+        let customer = tx.client().query("SELECT Id FROM dbo.Customers WITH (HOLDLOCK) WHERE Id=@P1 AND isArchived=0;", &[&request.customer_id]).await?.into_row().await?;
+        anyhow::ensure!(customer.is_some(), "Selected customer does not exist or is archived. Refresh the customer list.");
         let status = open_status(tx.client()).await?;
         let mut seen = HashSet::new();
         let mut lines = Vec::with_capacity(request.items.len());

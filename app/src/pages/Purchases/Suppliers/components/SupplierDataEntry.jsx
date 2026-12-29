@@ -1,21 +1,8 @@
 import { useEffect, useRef, useState } from "react"
 import { X } from "lucide-react"
 
-const fields = [
-    { name: "supplierName", label: "Supplier Name", length: 255, required: true, wide: true },
-    { name: "tin", label: "TIN", length: 20 },
-    { name: "contactName", label: "Contact Name", length: 100 },
-    { name: "contactTitle", label: "Contact Title", length: 50 },
-    { name: "phone", label: "Phone", length: 30 },
-    { name: "address", label: "Address", length: 255, wide: true },
-    { name: "fax", label: "Fax", length: 20 },
-    { name: "city", label: "City", length: 50 },
-    { name: "province", label: "Province", length: 50 },
-    { name: "zipCode", label: "Zip Code", length: 4 },
-    { name: "balance", label: "Balance", numeric: true },
-    { name: "purchaseBalance", label: "Purchase Balance", numeric: true },
-    { name: "credit", label: "Credit", numeric: true },
-]
+import { supplierFields as fields, supplierPayload } from "../supplierFields"
+
 const initial = Object.fromEntries(fields.map(field => [field.name, ""]))
 
 export default function SupplierDataEntry({ onClose, onSubmit, isSaving, error }) {
@@ -33,15 +20,9 @@ export default function SupplierDataEntry({ onClose, onSubmit, isSaving, error }
     async function submit(event) {
         event.preventDefault()
         if (pending.current || isSaving) return
-        if (!form.supplierName.trim()) { setValidationError("Enter a supplier name."); return }
-        const supplier = {}
-        for (const field of fields) {
-            const value = form[field.name].trim()
-            if (field.numeric) {
-                supplier[field.name] = value === "" ? 0 : Number(value)
-                if (!Number.isFinite(supplier[field.name])) { setValidationError(`Enter a valid ${field.label.toLowerCase()}.`); return }
-            } else supplier[field.name] = value || null
-        }
+        let supplier
+        try { supplier = supplierPayload(form) }
+        catch (error) { setValidationError(error.message); return }
         pending.current = true
         setValidationError(null)
         try { await onSubmit(supplier) } finally { pending.current = false }

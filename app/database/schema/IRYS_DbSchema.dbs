@@ -406,6 +406,7 @@ Legacy.dbo.CUSTAREA.AREADESC0]]></comment>
 			<column name="ZipCode" type="varchar" length="10" />
 			<column name="Phone" type="varchar" length="30" />
 			<column name="Fax" type="varchar" length="20" />
+			<column name="isArchived" type="bit" mandatory="y"><defo><![CDATA[0]]></defo></column>
 			<column name="Alarm" type="bit" mandatory="y" >
 				<defo><![CDATA[0]]></defo>
 			</column>
@@ -2009,6 +2010,7 @@ CREATE  TABLE IRYS.dbo.Customers (
 	ZipCode              varchar(10)      NULL,
 	Phone                varchar(30)      NULL,
 	Fax                  varchar(20)      NULL,
+	isArchived           bit CONSTRAINT DF_Customers_isArchived DEFAULT 0 NOT NULL,
 	Alarm                bit  CONSTRAINT DF_Customers_Alarm DEFAULT 0    NOT NULL,
 	EmployeeId           int      NULL,
 	PriceLvl             int  CONSTRAINT DF_Customers_PriceLvl DEFAULT 1    NOT NULL,

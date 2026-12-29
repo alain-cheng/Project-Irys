@@ -1,5 +1,5 @@
 import { describe, test, expect, vi, beforeEach } from "vitest";
-import { act, render, screen, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Outlet, Route, Routes } from "react-router-dom";
 import { invoke } from "@tauri-apps/api/core";
@@ -193,6 +193,65 @@ describe("Customers", () => {
         expect(screen.getByText("Loading customers...")).toBeInTheDocument()
         await act(async () => { finishCustomers(customerRows) })
         expect(displayedIds()).toEqual([3])
+    })
+
+    test.each([true, 1])("never displays archived customers with flag %s, including in searches", async isArchived => {
+        const user = userEvent.setup()
+        invoke.mockResolvedValue([{ ...customerRows[0], isArchived }, { ...customerRows[1], isArchived: false }])
+        renderCustomers()
+        await screen.findByText("Acme two")
+        expect(screen.queryByText("Acme ten")).not.toBeInTheDocument()
+        await user.type(screen.getByRole("searchbox", { name: "Search customers" }), "Acme ten")
+        expect(screen.getByText("No customers match the selected filters.")).toBeInTheDocument()
+    })
+
+    test("confirms archive, hides the record, and clears selection without deleting", async () => {
+        const user = userEvent.setup()
+        invoke.mockImplementation(command => Promise.resolve(command === "archive_customer" ? true : customerRows.slice(0, 2)))
+        renderCustomers()
+        const archive = screen.getByRole("button", { name: "Archive selected customer" })
+        expect(archive).toBeDisabled()
+        await user.click(await screen.findByText("Acme ten"))
+        await user.click(archive)
+        let dialog = within(screen.getByRole("dialog", { name: "Archive Customer #10?" }))
+        expect(dialog.getByText("Acme ten")).toBeInTheDocument()
+        await user.click(dialog.getByRole("button", { name: "Cancel" }))
+        expect(invoke.mock.calls.some(([command]) => command === "archive_customer")).toBe(false)
+        await user.click(archive)
+        dialog = within(screen.getByRole("dialog"))
+        await user.click(dialog.getByRole("button", { name: "Archive", exact: true }))
+        await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument())
+        expect(invoke).toHaveBeenCalledWith("archive_customer", { id: 10 })
+        expect(screen.queryByText("Acme ten")).not.toBeInTheDocument()
+        expect(screen.getByText("Acme two")).toBeInTheDocument()
+        expect(archive).toBeDisabled()
+        expect(invoke.mock.calls.some(([command]) => command === "delete_customer_by_id")).toBe(false)
+    })
+
+    test.each([false, "Permission denied"])("keeps the record and dialog when archiving returns %s", async result => {
+        const user = userEvent.setup()
+        invoke.mockImplementation(command => command !== "archive_customer" ? Promise.resolve([customerRows[0]])
+            : result === false ? Promise.resolve(false) : Promise.reject(result))
+        renderCustomers()
+        await user.click(await screen.findByText("Acme ten"))
+        await user.click(screen.getByRole("button", { name: "Archive selected customer" }))
+        const dialog = within(screen.getByRole("dialog"))
+        await user.click(dialog.getByRole("button", { name: "Archive", exact: true }))
+        expect(await dialog.findByRole("alert")).toHaveTextContent(result === false ? "no longer exists" : result)
+        expect(within(screen.getByRole("table")).getByText("Acme ten")).toBeInTheDocument()
+    })
+
+    test("prevents repeated archive requests and dismissal while archiving", async () => {
+        const user = userEvent.setup()
+        invoke.mockImplementation(command => command === "archive_customer" ? new Promise(() => {}) : Promise.resolve([customerRows[0]]))
+        renderCustomers()
+        await user.click(await screen.findByText("Acme ten"))
+        await user.click(screen.getByRole("button", { name: "Archive selected customer" }))
+        const dialog = within(screen.getByRole("dialog"))
+        await user.dblClick(dialog.getByRole("button", { name: "Archive", exact: true }))
+        expect(invoke.mock.calls.filter(([command]) => command === "archive_customer")).toHaveLength(1)
+        expect(dialog.getByRole("button", { name: "Archiving..." })).toBeDisabled()
+        expect(dialog.getByRole("button", { name: "Cancel" })).toBeDisabled()
     })
 
 })

@@ -35,6 +35,7 @@ pub fn run() {
         commands::customer_lookup_commands::get_employee_options,
         commands::customer_lookup_commands::get_customer_area_options,
         commands::customer_commands::update_customer,
+        commands::customer_commands::archive_customer,
         commands::customer_commands::delete_customer_by_id,
         commands::item_commands::add_item,
         commands::item_commands::get_item_by_id,

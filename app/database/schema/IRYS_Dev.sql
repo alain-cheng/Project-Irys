@@ -182,6 +182,7 @@ CREATE  TABLE IRYS_Dev.dbo.Customers (
 	ZipCode              varchar(10)      NULL,
 	Phone                varchar(30)      NULL,
 	Fax                  varchar(20)      NULL,
+	isArchived           bit CONSTRAINT DF_Customers_isArchived DEFAULT 0 NOT NULL,
 	Alarm                bit  CONSTRAINT DF_Customers_Alarm DEFAULT 0    NOT NULL,
 	EmployeeId           int      NULL,
 	PriceLvl             int  CONSTRAINT DF_Customers_PriceLvl DEFAULT 1    NOT NULL,

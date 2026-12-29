@@ -10,6 +10,7 @@ use crate::models::customer::{Customer, NewCustomer, UpdateCustomer};
 /// Shared mapping for every query that returns customer records.
 fn customer_from_row(row: Row) -> anyhow::Result<Customer> {
     Ok(Customer {
+        is_archived: row.try_get::<bool,_>("isArchived")?.context("Missing customer archive flag")?,
         id: row
             .try_get::<i32, _>("Id")?
             .context("Unexpected NULL value for Customer Id")?,
@@ -118,7 +119,7 @@ pub async fn add_customer(
                     INSERTED.ZipCode,
                     INSERTED.Phone,
                     INSERTED.Fax,
-                    INSERTED.Alarm,
+                    INSERTED.Alarm, INSERTED.isArchived,
                     INSERTED.EmployeeId,
                     INSERTED.PriceLvl,
                     INSERTED.CreditLimit,
@@ -187,7 +188,7 @@ pub async fn add_customer(
 
 /// Retrieves a customer from the database given by its unique id.
 ///
-/// If customer is not found, then it returns `Ok(None)`
+/// Includes archived records for historical references. Missing IDs return `Ok(None)`.
 ///
 /// # Arguments
 /// * `id` - A 32-bit integer representing the customer's unique identifier.
@@ -203,7 +204,7 @@ pub async fn get_customer_by_id(pool: &Pool, id: i32) -> anyhow::Result<Option<C
                 SELECT
                     Id, CompanyName, ContactName, ContactTitle,
                     Address, City, Province, ZipCode, Phone, Fax,
-                    Alarm, EmployeeId, PriceLvl, CreditLimit, Balance,
+                    Alarm, isArchived, EmployeeId, PriceLvl, CreditLimit, Balance,
                     Credit, InvBalance, TIN, AreaCode, CustomerCode,
                     CustomerArea, CustomerAgent, AgentName, CustomerType,
                     StartDate, SmCode, Term, TermCode, PType, Remarks
@@ -219,7 +220,7 @@ pub async fn get_customer_by_id(pool: &Pool, id: i32) -> anyhow::Result<Option<C
     customer.map(customer_from_row).transpose()
 }
 
-// Retrieves all customers from the database
+// Retrieves active customers for lists and new-record selectors.
 
 pub async fn get_all_customers(pool: &Pool) -> anyhow::Result<Vec<Customer>> {
     let mut client = pool
@@ -233,11 +234,12 @@ pub async fn get_all_customers(pool: &Pool) -> anyhow::Result<Vec<Customer>> {
                 SELECT
                     Id, CompanyName, ContactName, ContactTitle,
                     Address, City, Province, ZipCode, Phone, Fax,
-                    Alarm, EmployeeId, PriceLvl, CreditLimit, Balance,
+                    Alarm, isArchived, EmployeeId, PriceLvl, CreditLimit, Balance,
                     Credit, InvBalance, TIN, AreaCode, CustomerCode,
                     CustomerArea, CustomerAgent, AgentName, CustomerType,
                     StartDate, SmCode, Term, TermCode, PType, Remarks
                 FROM dbo.Customers
+                WHERE isArchived = 0
                 ORDER BY Id;
             "#,
             &[],
@@ -247,6 +249,16 @@ pub async fn get_all_customers(pool: &Pool) -> anyhow::Result<Vec<Customer>> {
         .await?;
 
     rows.into_iter().map(customer_from_row).collect()
+}
+
+/// Archive without removing references; repeating the action is safe.
+pub async fn archive_customer(pool: &Pool, audit: &AuditContext, id: i32) -> anyhow::Result<bool> {
+    let mut tx = AuditTransaction::begin(pool, audit, AuditAction::Update, AuditEntity::Customers, Some(id)).await?;
+    let result = async {
+        let result = tx.client().execute("UPDATE dbo.Customers SET isArchived=1 WHERE Id=@P1;", &[&id]).await?;
+        Ok(result.total() > 0)
+    }.await;
+    tx.finish(pool, result, |archived| archived.then_some(id)).await
 }
 
 /// Removes a customer from the database given its id
@@ -349,7 +361,7 @@ pub async fn update_customer(
                 INSERTED.ZipCode,
                 INSERTED.Phone,
                 INSERTED.Fax,
-                INSERTED.Alarm,
+                INSERTED.Alarm, INSERTED.isArchived,
                 INSERTED.EmployeeId,
                 INSERTED.PriceLvl,
                 INSERTED.CreditLimit,

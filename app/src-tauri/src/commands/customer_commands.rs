@@ -6,6 +6,12 @@ use tauri::State;
 use crate::models::customer::{Customer, NewCustomer, UpdateCustomer};
 use crate::services::customer_service;
 
+#[tauri::command]
+pub async fn archive_customer(pool: State<'_, Pool>, session: State<'_, AuthSession>, id: i32) -> Result<bool, String> {
+    let audit = auth_service::authorize(pool.inner(), session.inner(), "customers.update", Some(id)).await.map_err(|e| e.to_string())?;
+    customer_service::archive_customer(pool.inner(), &audit, id).await.map_err(|e| e.to_string())
+}
+
 /// Inserts a new customer into the database
 ///
 /// # Arguments
@@ -42,7 +48,7 @@ pub async fn get_customer_by_id(
         .map_err(|e| e.to_string())
 }
 
-/// Retrieves all customers from the database
+/// Retrieves non-archived customers for active lists.
 #[tauri::command]
 pub async fn get_all_customers(
     pool: State<'_, Pool>,

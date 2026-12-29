@@ -17,6 +17,7 @@ pub struct Customer {
     pub phone: Option<String>,
     pub fax: Option<String>,
     pub alarm: bool,
+    pub is_archived: bool,
     pub employee_id: Option<i32>, //
     pub price_lvl: i32,
     pub credit_limit: f64,
@@ -267,6 +268,7 @@ mod tests {
         let update: UpdateCustomer = serde_json::from_value(expected.clone()).unwrap();
         let customer = Customer {
             id: 42,
+            is_archived: true,
             company_name: update.company_name,
             contact_name: update.contact_name,
             contact_title: update.contact_title,
@@ -299,6 +301,7 @@ mod tests {
         };
 
         expected["id"] = json!(42);
+        expected["isArchived"] = json!(true);
         assert_eq!(serde_json::to_value(customer).unwrap(), expected);
     }
 }

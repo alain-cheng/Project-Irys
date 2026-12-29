@@ -1,8 +1,12 @@
 import { beforeEach, expect, test, vi } from "vitest"
-import { act, render, screen, waitFor, within } from "@testing-library/react"
+import { act, render as renderComponent, screen, waitFor, within } from "@testing-library/react"
+import { MemoryRouter, Route, Routes } from "react-router-dom"
 import userEvent from "@testing-library/user-event"
 import { invoke } from "@tauri-apps/api/core"
 import Suppliers from "./Suppliers"
+import SupplierDetails from "./SupplierDetails"
+
+const render = component => renderComponent(component, { wrapper: MemoryRouter })
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }))
 const supplier = {
@@ -11,7 +15,7 @@ const supplier = {
     phone: "09123456789", fax: null, balance: 1200.5, purchaseBalance: 500, credit: 25, tin: "123-456",
 }
 function backend(rows = [supplier]) {
-    const calls = { get_all_suppliers: vi.fn().mockResolvedValue(rows), add_supplier: vi.fn() }
+    const calls = { get_all_suppliers: vi.fn().mockResolvedValue(rows), add_supplier: vi.fn(), get_supplier_by_id: vi.fn().mockResolvedValue(supplier) }
     invoke.mockImplementation((command, args) => calls[command](args))
     return calls
 }
@@ -20,6 +24,21 @@ function ids() {
         .map(row => Number(within(row).getAllByRole("cell")[0].textContent))
 }
 beforeEach(() => { vi.resetAllMocks() })
+
+test("opens the supplier's database details on double-click, after sorting and filtering", async () => {
+    const user = userEvent.setup()
+    const calls = backend([supplier, { ...supplier, id: 2, supplierName: "Other Supplier" }])
+    renderComponent(<MemoryRouter initialEntries={["/purchases/suppliers"]}><Routes>
+        <Route path="/purchases/suppliers" element={<Suppliers />} />
+        <Route path="/purchases/suppliers/:supplierId" element={<SupplierDetails />} />
+    </Routes></MemoryRouter>)
+    await screen.findByText("Beta Supply")
+    await user.selectOptions(screen.getByRole("combobox", { name: "Sort direction" }), "desc")
+    await user.type(screen.getByRole("searchbox", { name: "Search suppliers" }), "Beta")
+    await user.dblClick(screen.getByText("Beta Supply"))
+    expect(await screen.findByRole("heading", { name: "Supplier Details" })).toBeInTheDocument()
+    expect(calls.get_supplier_by_id).toHaveBeenCalledWith({ id: 10 })
+})
 
 test("loads suppliers from Tauri and displays every schema field", async () => {
     backend()

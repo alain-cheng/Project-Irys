@@ -1,5 +1,7 @@
 // 
 pub mod customer_service;
+#[cfg(test)]
+mod customer_archive_integration;
 pub mod customer_lookup_service;
 pub mod item_service;
 pub mod item_lookup_service;
