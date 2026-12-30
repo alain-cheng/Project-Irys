@@ -154,13 +154,16 @@ function CustomerDataEntry({ isOpen, onClose, onSubmit, isSaving }) {
     }
 
     return (
-        <div className="fixed flex items-center justify-center inset-0 bg-black/40 z-1000 w-full h-full">
-            <div className="flex flex-col gap-2 px-2 py-2 w-200 max-h-[80vh] overflow-hidden rounded-lg bg-background">
-                <div className="flex justify-between">
-                    <h2 className="text-accent-strong">Add Customer</h2>
+        <div className="fixed inset-0 z-1000 flex items-center justify-center bg-black/40 p-4">
+            <div role="dialog" aria-modal="true" aria-labelledby="add-customer-title"
+                className="flex max-h-[calc(100dvh-2rem)] w-full max-w-6xl flex-col gap-3 overflow-hidden rounded-lg bg-background p-4">
+                <div className="flex shrink-0 items-center justify-between">
+                    <h2 id="add-customer-title" className="text-accent-strong">Add Customer</h2>
 
                     <button
                         type="button"
+                        aria-label="Close customer form"
+                        disabled={isSaving}
                         className="px-1 py-1 rounded-full hover:bg-gray-100 cursor-pointer"
                         onClick={handleClose}
                     >
@@ -172,10 +175,10 @@ function CustomerDataEntry({ isOpen, onClose, onSubmit, isSaving }) {
 
                 <form
                     id="customer-form"
-                    className="flex flex-col px-2 gap-3 overflow-y-auto"
+                    className="grid min-h-0 grid-cols-1 gap-x-3 gap-y-2 overflow-y-auto px-1 py-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4"
                     onSubmit={handleSubmit}
                 >
-                    {referenceError && <div>
+                    {referenceError && <div className="col-span-full">
                         <p role="alert" className="text-sm text-red-700">Unable to load employee and area choices: {referenceError}</p>
                         <button type="button" onClick={() => {
                             setReferenceOptions(null)
@@ -186,16 +189,17 @@ function CustomerDataEntry({ isOpen, onClose, onSubmit, isSaving }) {
                         </button>
                     </div>}
                     {fields.map((field) => (
-                        <div className="flex flex-col" key={field.name}>
+                        <div className={`flex min-w-0 flex-col gap-1 text-sm ${field.name === "companyName" || field.name === "address" ? "sm:col-span-2" : ""}`} key={field.name}>
                             <label
                                 htmlFor={field.name}
-                                className="font-medium"
+                                className="text-sm font-medium"
+                                title={field.description}
                             >
                                 {field.label}
                             </label>
 
                             {field.description && (
-                                <span className="text-sm text-gray-500">
+                                <span id={`${field.name}-description`} className="sr-only">
                                     {field.description}
                                 </span>
                             )}
@@ -208,11 +212,13 @@ function CustomerDataEntry({ isOpen, onClose, onSubmit, isSaving }) {
                                     disabled={isSaving || referenceError !== null}
                                     onChange={id => setFormData(prev => ({ ...prev, [field.name]: id }))}
                                     onValidityChange={valid => setReferenceValidity(prev => ({ ...prev, [field.name]: valid }))}
+                                    showSelectedLabel
                                 />
                             ) : <input
                                 id={field.name}
                                 name={field.name}
-                                className="px-1 py-1 rounded-lg border border-gray-200"
+                                className="h-8 min-w-0 rounded-lg border border-border-soft bg-background px-2 py-1 text-sm outline-none focus:ring-2 focus:ring-accent-soft"
+                                aria-describedby={field.description ? `${field.name}-description` : undefined}
                                 type={field.type}
                                 placeholder={field.placeholder ?? ""}
                                 step={field.step}
@@ -227,15 +233,15 @@ function CustomerDataEntry({ isOpen, onClose, onSubmit, isSaving }) {
                         </div>
                     ))}
 
-                    <div className="flex flex-col">
-                        <label htmlFor="remarks" className="font-medium">
+                    <div className="col-span-full flex min-w-0 flex-col gap-1">
+                        <label htmlFor="remarks" className="text-sm font-medium">
                             Remarks
                         </label>
                         <textarea
                             id="remarks"
                             name="remarks"
-                            className="px-1 py-1 rounded-lg border border-gray-200"
-                            rows={3}
+                            className="resize-none rounded-lg border border-border-soft bg-background px-2 py-1 text-sm outline-none focus:ring-2 focus:ring-accent-soft"
+                            rows={2}
                             value={formData.remarks}
                             onChange={handleChange}
                         />
@@ -244,7 +250,7 @@ function CustomerDataEntry({ isOpen, onClose, onSubmit, isSaving }) {
 
                 <hr className="border-gray-200" />
 
-                <div className="flex px-2 py-2 justify-end gap-2">
+                <div className="flex shrink-0 justify-end gap-2">
                     <button
                         type="button"
                         className="px-2 py-1 border border-accent-strong rounded-lg text-accent-strong hover:bg-yellow-50 cursor-pointer"

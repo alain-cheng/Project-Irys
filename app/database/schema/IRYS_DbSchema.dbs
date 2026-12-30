@@ -406,7 +406,9 @@ Legacy.dbo.CUSTAREA.AREADESC0]]></comment>
 			<column name="ZipCode" type="varchar" length="10" />
 			<column name="Phone" type="varchar" length="30" />
 			<column name="Fax" type="varchar" length="20" />
-			<column name="isArchived" type="bit" mandatory="y"><defo><![CDATA[0]]></defo></column>
+			<column name="isArchived" type="bit" mandatory="y" >
+				<defo><![CDATA[0]]></defo>
+			</column>
 			<column name="Alarm" type="bit" mandatory="y" >
 				<defo><![CDATA[0]]></defo>
 			</column>
@@ -1344,8 +1346,10 @@ PURCHASES.USER]]></comment>
 			</index>
 		</table>
 		<table name="SalesOrderDetails" prior="SalesOrderDet" generator_rows="337" >
-			<column name="ReservedQuantity" type="decimal" length="18" decimal="3" mandatory="y"><defo><![CDATA[0]]></defo></column>
 			<comment><![CDATA[LEGACY.dbo.S_ORDERDETAILS > IRYS.dbo.SalesOrderDetails]]></comment>
+			<column name="ReservedQuantity" type="decimal" length="18" decimal="3" mandatory="y" >
+				<defo><![CDATA[0]]></defo>
+			</column>
 			<column name="Id" type="int" mandatory="y" >
 				<identity><![CDATA[IDENTITY ( 1 , 1 )]]></identity>
 			</column>
